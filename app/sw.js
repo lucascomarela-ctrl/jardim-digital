@@ -1,0 +1,19 @@
+// Service worker: guarda o app para abrir offline. Mudou arquivos? Suba a VERSAO.
+const VERSAO = "jd-v0.1.0";
+const ARQUIVOS = [
+  "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg",
+  "js/util.js", "js/db.js", "js/especies.js", "js/clima.js", "js/rega.js", "js/ia.js", "js/gamificacao.js", "js/jardim3d.js", "js/app.js",
+  "https://unpkg.com/three@0.147.0/build/three.min.js",
+  "https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js",
+];
+
+self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSAO).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())));
+self.addEventListener("activate", (e) => e.waitUntil(
+  caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSAO).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+
+self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  // Clima e IA sempre da rede
+  if (e.request.method !== "GET" || /open-meteo|nominatim|workers\.dev/.test(url.host)) return;
+  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+});

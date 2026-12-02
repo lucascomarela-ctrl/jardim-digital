@@ -1,0 +1,81 @@
+// Motor de rega e adubação: intervalo da espécie × clima × vaso × ambiente × estação
+JD.rega = {
+  ET0_REF: 4, // mm/dia considerado "clima ameno"
+
+  calcular(planta, especie, ambiente, clima, eventos) {
+    const u = JD.util, motivos = [];
+    let f = 1;
+    const externo = ambiente && ambiente.interno === false;
+
+    // Clima: só pesa inteiro em área externa; dentro de casa pesa pela metade
+    const razao = Math.min(2, Math.max(0.5, clima.et0 / this.ET0_REF));
+    const peso = externo ? 1 : 0.5;
+    const fClima = 1 / (1 + (razao - 1) * peso);
+    if (Math.abs(fClima - 1) > 0.08) motivos.push(fClima < 1 ? "dias quentes/secos" : "dias amenos");
+    f *= fClima;
+    if (clima.tMax >= 32) { f *= externo ? 0.8 : 0.9; motivos.push(`máxima de ${Math.round(clima.tMax)}°C`); }
+    if (clima.umidade < 40) { f *= 0.9; motivos.push("ar seco"); }
+
+    // Vaso
+    const v = planta.vaso || {};
+    if (v.material === "barro") { f *= 0.85; motivos.push("vaso de barro"); }
+    if (v.diametroCm && v.diametroCm < 15) { f *= 0.8; motivos.push("vaso pequeno"); }
+    if (v.diametroCm && v.diametroCm > 40) { f *= 1.15; }
+
+    // Ambiente
+    if (ambiente) {
+      if (ambiente.interno) f *= 1.15;
+      if (ambiente.luz === "sol pleno") { f *= 0.85; if (especie.luz !== "sol pleno") motivos.push("sol direto"); }
+      if (ambiente.luz === "sombra") f *= 1.2;
+    }
+
+    const intervalo = Math.max(1, Math.round(especie.rega * f));
+    const ultimaRega = this.ultimo(eventos, planta.id, "rega") || planta.criadoEm || u.hoje();
+    let proxima = u.somaDias(ultimaRega, intervalo);
+
+    // Chuva adia a rega de planta exposta
+    let adiadaPorChuva = false;
+    if (externo && ambiente.coberto !== true && clima.chuva3d >= 5 && u.difDias(proxima, u.hoje()) <= 1) {
+      proxima = u.somaDias(u.hoje(), 2); adiadaPorChuva = true;
+      motivos.push(`chuva prevista (${Math.round(clima.chuva3d)} mm)`);
+    }
+
+    // Adubo
+    const crescendo = u.estacaoDeCrescimento(JD.app?.perfil?.local?.lat);
+    const intAdubo = Math.round(especie.adubo * (crescendo ? 1 : 2));
+    const ultimoAdubo = this.ultimo(eventos, planta.id, "adubo") || planta.criadoEm || u.hoje();
+    const proximoAdubo = u.somaDias(ultimoAdubo, intAdubo);
+
+    // Alertas
+    const alertas = [];
+    if (v.drenagem === false) alertas.push("vaso sem furo: risco de encharcar");
+    if (clima.tMin < (especie.tMin ?? 10) && (externo || ambiente?.luz === "sol pleno")) alertas.push(`frio abaixo de ${especie.tMin}°C previsto`);
+    if (ambiente && this.luzRuim(especie.luz, ambiente.luz)) alertas.push(`luz do local (${ambiente.luz}) diferente do ideal (${especie.luz})`);
+
+    return { intervalo, ultimaRega, proxima, adiadaPorChuva, motivos, intAdubo, proximoAdubo, crescendo, alertas };
+  },
+
+  ultimo(eventos, plantaId, tipo) {
+    const e = eventos.filter((x) => x.plantaId === plantaId && x.tipo === tipo).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+    return e && e.data;
+  },
+
+  luzRuim(ideal, local) {
+    const ordem = ["sombra", "meia-sombra", "luz indireta", "sol pleno"];
+    return Math.abs(ordem.indexOf(ideal) - ordem.indexOf(local)) >= 2;
+  },
+
+  // Agenda do dia: tudo vencido ou para hoje
+  agenda(plantas, ambientes, eventos, clima) {
+    const hoje = JD.util.hoje(), itens = [];
+    for (const p of plantas) {
+      const esp = JD.app.especieDa(p);
+      const amb = ambientes.find((a) => a.id === p.ambienteId);
+      const c = this.calcular(p, esp, amb, clima, eventos);
+      p._calc = c;
+      if (c.proxima <= hoje) itens.push({ tipo: "rega", planta: p, data: c.proxima, calc: c });
+      if (c.proximoAdubo <= hoje) itens.push({ tipo: "adubo", planta: p, data: c.proximoAdubo, calc: c });
+    }
+    return itens.sort((a, b) => (a.data > b.data ? 1 : -1));
+  },
+};

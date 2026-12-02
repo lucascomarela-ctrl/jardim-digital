@@ -1,0 +1,8 @@
+name = "jardim-digital-ia"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Segredos (não versionar): ANTHROPIC_API_KEY e PLANTNET_API_KEY
+# Cadastre no painel da Cloudflare (Workers → jardim-digital-ia → Settings → Variables)
+# ou deixe o GitHub Actions cadastrar a partir dos segredos do repositório.

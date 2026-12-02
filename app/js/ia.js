@@ -1,0 +1,74 @@
+// Chamadas de IA. Com Worker configurado → IA real. Sem Worker → modo demo (respostas plausíveis).
+JD.ia = {
+  url() { return (JD.app?.perfil?.workerUrl || "").replace(/\/+$/, ""); },
+  demo() { return !this.url(); },
+
+  // Reduz a foto no aparelho (≤ 1024 px, JPEG 0,8) — corta custo de IA e espaço no IndexedDB
+  reduzirImagem(arquivo, max = 1024) {
+    return new Promise((ok, erro) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        ok(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = erro;
+      img.src = URL.createObjectURL(arquivo);
+    });
+  },
+
+  async chamar(rota, corpo) {
+    if (this.demo()) return this.respostaDemo(rota, corpo);
+    const r = await fetch(`${this.url()}/${rota}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.erro || `Erro ${r.status}`);
+    return d;
+  },
+
+  identificar: (imagem) => JD.ia.chamar("identificar", { imagem }),
+  diagnosticar: (imagem, planta, ambiente) => JD.ia.chamar("diagnostico", { imagem, planta, ambiente }),
+  lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
+  analisarAmbiente: (imagem, tipo) => JD.ia.chamar("ambiente", { imagem, tipo }),
+
+  async ficha(nomeCientifico, nomePopular) {
+    const id = nomeCientifico.toLowerCase();
+    const cache = await JD.db.pegar("cacheFichas", id);
+    if (cache) return cache.ficha;
+    const ficha = await this.chamar("ficha", { nomeCientifico, nomePopular });
+    if (!this.demo()) await JD.db.salvar("cacheFichas", { id, ficha });
+    return ficha;
+  },
+
+  // ---------- modo demo ----------
+  async respostaDemo(rota, corpo) {
+    await new Promise((r) => setTimeout(r, 700));
+    const sorteio = JD.especies[Math.floor(Math.random() * JD.especies.length)];
+    switch (rota) {
+      case "identificar":
+        return { demo: true, candidatos: [sorteio, JD.especies[(JD.especies.indexOf(sorteio) + 3) % JD.especies.length]].map((e, i) => ({
+          nomeCientifico: e.cient, nomesPopulares: [e.nome], confianca: i ? 18 : 74 })) };
+      case "ficha": {
+        const e = JD.especies.find((x) => x.cient === corpo.nomeCientifico) || sorteio;
+        return { demo: true, nomePopular: e.nome, nomeCientifico: e.cient, familia: "—", luz: e.luz, regaIntervaloDias: e.rega,
+          regaComo: "Regar quando os 2–3 cm de cima do substrato estiverem secos, até escorrer pelo furo.", umidadeAr: e.umidade,
+          temperaturaMinC: e.tMin, temperaturaMaxC: 32, aduboIntervaloDias: e.adubo, aduboTipo: "NPK 10-10-10 diluído ou húmus de minhoca",
+          substrato: "Terra vegetal + fibra de coco + perlita", toxicaPets: e.toxica, porteAdulto: "—", crescimento: "médio",
+          cuidadosEspeciais: ["Girar o vaso a cada 15 dias", "Limpar as folhas com pano úmido"], problemasComuns: ["Folhas amarelas: excesso de água", "Pontas secas: ar seco"] };
+      }
+      case "diagnostico":
+        return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
+          sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
+          localAdequado: true, localComentario: "Luz indireta adequada para a espécie.", urgencia: "baixa" };
+      case "adubo":
+        return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
+          frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };
+      case "ambiente":
+        return { demo: true, tipo: corpo.tipo || "varanda", interno: corpo.tipo !== "varanda" && corpo.tipo !== "quintal", luz: "luz indireta",
+          orientacaoProvavel: "N", larguraM: 3, profundidadeM: 2, janelas: ["parede do fundo"], pontosBonsParaPlantas: ["perto da janela, a 1 m do vidro"],
+          riscos: ["sol forte da tarde no verão"], resumo: "Ambiente claro, bom para folhagens de luz indireta." };
+    }
+  },
+};

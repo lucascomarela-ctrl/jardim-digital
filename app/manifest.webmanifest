@@ -1,0 +1,14 @@
+{
+  "name": "Jardim Digital",
+  "short_name": "Jardim",
+  "description": "Ficha técnica, rega, adubação e saúde das suas plantas, com IA e clima local.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0C1712",
+  "theme_color": "#10231A",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

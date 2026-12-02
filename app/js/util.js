@@ -1,0 +1,32 @@
+// Utilidades gerais — tudo pendurado em window.JD (scripts clássicos, sem build)
+window.JD = window.JD || {};
+
+JD.util = {
+  id: () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+  hoje: () => JD.util.iso(new Date()),
+  iso: (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10),
+  somaDias: (isoData, n) => { const d = new Date(isoData + "T12:00:00"); d.setDate(d.getDate() + Math.round(n)); return JD.util.iso(d); },
+  difDias: (a, b) => Math.round((new Date(a + "T12:00:00") - new Date(b + "T12:00:00")) / 86400000),
+  dataBR: (isoData) => { if (!isoData) return "—"; const [a, m, d] = isoData.split("-"); return `${d}/${m}`; },
+  quando(isoData) {
+    const n = JD.util.difDias(isoData, JD.util.hoje());
+    if (n < -1) return `atrasada ${-n} dias`;
+    if (n === -1) return "atrasada 1 dia";
+    if (n === 0) return "hoje";
+    if (n === 1) return "amanhã";
+    return `em ${n} dias`;
+  },
+  esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+  corSaude: (v) => (v >= 75 ? "#7BD88F" : v >= 50 ? "#F2C14E" : v >= 30 ? "#FF8A65" : "#FF6B6B"),
+  toast(msg) {
+    const t = document.getElementById("toast");
+    t.textContent = msg; t.classList.add("on");
+    clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 2600);
+  },
+  // Hemisfério sul: primavera/verão = set–mar
+  estacaoDeCrescimento(lat = -23) {
+    const m = new Date().getMonth() + 1;
+    const quente = m >= 9 || m <= 3;
+    return lat < 0 ? quente : !quente;
+  },
+};

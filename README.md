@@ -1,0 +1,58 @@
+# 🌿 Jardim Digital
+
+App de bolso para cuidar do próprio jardim: a pessoa fotografa as plantas e os ambientes da casa
+(cômodos, varanda, quintal) e o app monta **ficha técnica de cada planta**, um **mapa 3D do jardim**,
+**calendário de rega e adubação ajustado ao clima local** e um **diagnóstico** de saúde e de local —
+tudo gamificado (XP, níveis, sequência de regas, conquistas).
+
+> Repositório pensado para evoluir conversando com o Claude: cada ajuste é pedido no chat do
+> projeto e vira commit aqui. Veja [CLAUDE.md](CLAUDE.md).
+
+## O que já existe (v0.1)
+
+| Área | Situação |
+|---|---|
+| PWA instalável no celular (abre offline) | ✅ |
+| Cadastro de plantas por foto, com ficha técnica | ✅ (modo demo sem servidor; IA real via Worker) |
+| Ambientes (cômodos/varanda) com luz, orientação e dimensões | ✅ |
+| Mapa 3D do jardim (Three.js) com plantas coloridas pela saúde | ✅ |
+| Clima do local (Open-Meteo, sem chave) + localização | ✅ |
+| Motor de rega: frequência por espécie × clima × vaso × ambiente | ✅ |
+| Agenda do dia (regar / adubar) e registro de cuidados | ✅ |
+| Gamificação: XP, níveis, sequência, conquistas | ✅ |
+| Diagnóstico de local e de saúde por foto | ✅ via IA (Worker) |
+| Leitura do rótulo do adubo por foto (NPK, dose) | ✅ via IA (Worker) |
+| Login e sincronização entre aparelhos | ⏳ roadmap |
+| Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
+
+## Como abrir
+
+1. **Só olhar:** abra `app/index.html` no Chrome/Edge (modo demo). Para testar como site: `perl tools/servir.pl 8765 app` no Git Bash e abra http://localhost:8765.
+2. **Publicado:** ao subir para o GitHub, o workflow `.github/workflows/deploy.yml` publica o app no
+   GitHub Pages e (se houver os segredos) o Worker de IA na Cloudflare.
+3. **Ligar a IA:** em ⚙️ Ajustes no app, cole a URL do Worker. Veja [docs/IA-E-CUSTOS.md](docs/IA-E-CUSTOS.md).
+
+## Estrutura
+
+```
+app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
+  js/db.js          armazenamento local (IndexedDB)
+  js/especies.js    base de espécies (necessidades de luz, água, adubo)
+  js/clima.js       Open-Meteo + geolocalização
+  js/rega.js        motor de rega e adubação
+  js/ia.js          chamadas ao Worker (identificar, diagnosticar, ler adubo, analisar ambiente)
+  js/jardim3d.js    cena 3D (Three.js)
+  js/gamificacao.js XP, níveis, conquistas
+  js/app.js         telas e navegação
+worker/         Cloudflare Worker: guarda as chaves e conversa com Pl@ntNet e Claude
+docs/           arquitetura, custos de IA, roadmap
+```
+
+## Stack (tudo open source ou com camada gratuita)
+
+- **Front:** HTML/CSS/JS puro + [Three.js](https://threejs.org) (MIT), PWA com service worker.
+- **Clima:** [Open-Meteo](https://open-meteo.com) — gratuito, sem chave, inclui evapotranspiração (ET0).
+- **Endereço ↔ coordenada:** geocoding do Open-Meteo e [Nominatim/OpenStreetMap](https://nominatim.org).
+- **Identificação de espécie:** [Pl@ntNet API](https://my.plantnet.org) — 500 identificações/dia grátis.
+- **Ficha técnica, diagnóstico, leitura de adubo e de ambiente:** Claude Haiku 5.5 (visão), ~US$ 0,0003 por foto.
+- **Hospedagem:** GitHub Pages (app) + Cloudflare Workers (100 mil req/dia grátis).
