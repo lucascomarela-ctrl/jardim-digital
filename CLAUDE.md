@@ -25,3 +25,14 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - Reduzir fotos no aparelho para ≤ 1024 px antes de enviar (`JD.ia.reduzirImagem`).
 - Guardar a ficha técnica da espécie em cache (IndexedDB) e não pedir de novo.
 - Ver `docs/IA-E-CUSTOS.md` antes de trocar de modelo.
+
+## Publicação (desde 02/12/2026)
+- Repositório: https://github.com/lucascomarela-ctrl/jardim-digital (público, branch `main`).
+- App publicado no GitHub Pages: https://lucascomarela-ctrl.github.io/jardim-digital/
+  O workflow `.github/workflows/deploy.yml` publica a pasta `app/` a cada push no `main`.
+- O repositório foi publicado pela nuvem a partir de um zip do projeto, sem o histórico git local.
+  A pasta local `Documentos\Jardim Digital` deve passar a usar este remoto (`git remote add origin ...`).
+- Worker de IA: o job só roda quando a variável do repositório `PUBLICAR_WORKER` = `sim` e os
+  secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` e `PLANTNET_API_KEY`
+  estiverem cadastrados (o Lucas cadastra; nunca colocar chave no código).
+- Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real, login.
