@@ -1,6 +1,8 @@
 # Changelog
 
 ## 04/12/2026
+- Dados salvos no servidor: em ⚙️ Ajustes, "Conta e cópia no servidor" (criar conta ou entrar com e-mail e senha). Plantas, cuidados, ambientes, adubos, fotos e o perfil vão para o Supabase e voltam em qualquer aparelho com a mesma conta. O que já estava no celular é enviado no primeiro login, sem perder nada. Sincroniza sozinho alguns segundos depois de cada mudança, ao abrir o app e a cada 3 minutos; vale a versão mais nova de cada registro. Ícone de nuvem no topo mostra o estado.
+- Servidor: rotas `conta/*`, `dados/sincronizar` e `fotos/*` na mesma função `ia` (arquivo `supabase/functions/_shared/dados.js`). Dados num bucket privado do Storage criado sozinho; no máximo 5 contas. Nada novo para configurar no GitHub.
 - iPhone não dá mais zoom ao tocar numa caixa de texto: todos os campos (texto, data, número, lista) usam letra de 16 px.
 - Cadastro de planta não dá mais rega nem adubo como feitos na data do cadastro: ficam **pendentes** até a pessoa registrar (ou informar a data no cadastro). A ficha mostra também a poda como pendente, e os botões viraram "Reguei, Adubei, Podei, Replantei".
 - Várias fotos por planta (planta inteira, folhas de perto, local e luz), com galeria na ficha. O diagnóstico manda até 5 fotos para a IA (as novas e as salvas mais recentes de cada tipo).

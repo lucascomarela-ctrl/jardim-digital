@@ -100,3 +100,5 @@ details summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 label input,label select,label textarea{font-size:16px}
 button,.btn,a,label,input,select,textarea{touch-action:manipulation}
+.pill{white-space:nowrap}
+#pill-nuvem{padding:4px 8px;cursor:pointer}

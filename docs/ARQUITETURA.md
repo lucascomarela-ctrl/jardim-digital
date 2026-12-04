@@ -64,3 +64,19 @@ Resultado: próxima data de rega/adubo de cada planta, e a lista "Hoje" com as a
 XP por cuidado registrado (rega 10, adubo 20, replantio 40, foto de acompanhamento 15, diagnóstico 15),
 níveis com nomes de jardinagem (Semente → Broto → Muda → … → Mestre Jardineiro), sequência de dias
 cumprindo a agenda, e conquistas.
+
+## Conta e sincronização (`js/sync.js`, `supabase/functions/_shared/dados.js`)
+
+- Login por e-mail e senha no Supabase Auth, sempre pela função `ia` (rotas `conta/criar`, `conta/entrar`, `conta/renovar`).
+  A conta é criada já confirmada (sem e-mail de confirmação); limite de 5 contas (`MAX_CONTAS`). A sessão fica no kv `conta`
+  (fora do backup exportado) e o token é renovado sozinho.
+- Servidor guarda tudo no bucket privado `jardim-dados` do Storage (criado na primeira chamada, com a chave secreta que o
+  Supabase já injeta na função): `usuarios/<uid>/<store>.json` com `{ id: { t, s, apagado, dado } }` e as fotos em
+  `usuarios/<uid>/fotos/<sha256>.jpg`. Nenhuma tabela nem migração SQL.
+- Cada `JD.db.salvar` carimba `_t` (hora da mudança) e agenda a sincronização; `JD.db.apagar` deixa uma lápide em
+  `sync:apagados`. Na troca (`dados/sincronizar`) vale o `_t` mais novo. Registros antigos sem `_t` contam como 1, então
+  perdem para o que já está no servidor. `salvarBruto`/`apagarBruto` aplicam o que veio do servidor sem novo carimbo.
+- Fotos: antes de enviar, toda data URL do registro vira `jdimg:<sha256>`; o app pergunta quais faltam (`fotos/faltando`)
+  e manda só essas. Ao receber, reaproveita as fotos que já tem no aparelho e baixa as outras (`fotos/baixar`).
+- Sincroniza 4 s depois de cada mudança, ao abrir o app, ao voltar para ele e a cada 3 min. Sem servidor (modo demo ou
+  localhost sem URL) a sincronização fica desligada.
