@@ -5,7 +5,7 @@
 
 ## v0.2 — IA de verdade no dia a dia
 - [x] Servidor de IA publicado no Supabase com as chaves (Pl@ntNet + Anthropic), 04/12/2026.
-- [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução).
+- [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.
 
@@ -13,6 +13,8 @@
 - [ ] Estimar dimensões e posição de janelas a partir de 2–3 fotos do ambiente.
 - [ ] Profundidade por foto (Depth Anything V2) para gerar relevo do ambiente.
 - [x] GPS e direção da câmera em cada foto, com horas de sol direto pela posição solar (04/12/2026).
+- [x] Várias fotos do ambiente: a IA junta tudo e estima medidas, janelas e móveis, desenhados no 3D (04/12/2026).
+- [x] Miniatura 3D de cada planta no formato da espécie (04/12/2026).
 - [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D).
 
 ## v0.4 — conta e compartilhamento

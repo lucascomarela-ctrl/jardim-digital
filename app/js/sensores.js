@@ -20,14 +20,15 @@ JD.sensores = {
         () => {}, { enableHighAccuracy: true, maximumAge: 30000, timeout: 20000 });
     }
     if (this.ligado) return Promise.resolve(this.permissao);
+    if (this._pedido) return this._pedido; // várias telas de foto ao mesmo tempo: um pedido só
     if (typeof DeviceOrientationEvent === "undefined") { this.permissao = "sem-sensor"; return Promise.resolve(this.permissao); }
     if (this.precisaPermissao()) {
       let pedido;
       try { pedido = DeviceOrientationEvent.requestPermission(); } catch (e) { pedido = Promise.reject(e); }
-      return pedido.then((r) => {
+      return (this._pedido = pedido.then((r) => {
         if (r === "granted") { this.permissao = "ok"; this._ligar(); } else this.permissao = "negada";
         this._avisar(); return this.permissao;
-      }).catch(() => { this.permissao = "pedir"; this._avisar(); return this.permissao; }); // sem gesto: mostra botão
+      }).catch(() => { this.permissao = "pedir"; this._avisar(); return this.permissao; }).finally(() => { this._pedido = null; })); // sem gesto: mostra botão
     }
     this.permissao = "ok"; this._ligar();
     // Se em 2 s nenhum evento com norte de verdade chegar, o aparelho não tem bússola (ex.: computador)

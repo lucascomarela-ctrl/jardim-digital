@@ -88,7 +88,7 @@ JD.app = {
     const p = i.planta, u = JD.util;
     return `<div class="linha" style="margin-top:10px">
       ${this.thumb(p)}
-      <div class="cresce"><b>${u.esc(p.apelido)}</b><br><span class="sub">${u.quando(i.data)}${i.calc.motivos.length && i.tipo === "rega" ? " · " + i.calc.motivos.slice(0, 2).join(", ") : ""}</span></div>
+      <div class="cresce"><b>${u.esc(p.apelido)}</b><br><span class="sub">${(i.tipo === "rega" ? i.calc.regaPendente : i.calc.aduboPendente) ? "pendente, nenhum registro ainda" : u.quando(i.data)}${i.calc.motivos.length && i.tipo === "rega" && !i.calc.regaPendente ? " · " + i.calc.motivos.slice(0, 2).join(", ") : ""}</span></div>
       <button class="btn mini ${i.tipo === "rega" ? "" : "sec"}" onclick="JD.app.registrar('${p.id}','${i.tipo}')">${i.tipo === "rega" ? "💧" : "🧪"} Feito</button>
     </div>`;
   },
@@ -139,7 +139,7 @@ JD.app = {
         return `<div class="card linha" onclick="JD.app.modalPlanta('${p.id}')" style="cursor:pointer">
           ${this.thumb(p)}
           <div class="cresce"><b>${u.esc(p.apelido)}</b> <span class="sub">${u.esc(this.especieDa(p).nome || "")}</span><br>
-            <span class="tag agua">💧 ${u.quando(c.proxima)}</span><span class="tag adubo">🧪 ${u.quando(c.proximoAdubo)}</span>
+            <span class="tag agua">💧 ${this.quandoCuidado(c, "rega")}</span><span class="tag adubo">🧪 ${this.quandoCuidado(c, "adubo")}</span>${this.fotosDe(p).length > 1 ? `<span class="tag">📸 ${this.fotosDe(p).length}</span>` : ""}
             ${amb ? `<span class="tag">📍 ${u.esc(amb.nome)}</span>` : ""}${(c.alertas || []).length ? `<span class="tag alerta">⚠️ ${c.alertas.length}</span>` : ""}
             <div class="saude"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div></div>
         </div>`;
@@ -186,7 +186,7 @@ JD.app = {
     };
     S.aoMudar(() => { clearTimeout(this._geoT); this._geoT = setTimeout(mostrar, 150); });
     S.iniciar().then(mostrar); // dentro do toque que abriu a tela (exigência do iPhone)
-    this.$("#modal").addEventListener("close", () => S.parar(), { once: true });
+    this.$("#modal").addEventListener("close", () => { if (!this.$("#modal").open) S.parar(); }, { once: true });
     mostrar();
     this.$("#" + id).addEventListener("click", () => { noToque = S.leitura(local); });
     this.$("#" + id).addEventListener("change", async () => {
@@ -228,12 +228,90 @@ JD.app = {
     return `<option value="">— sem ambiente —</option>` + this.dados.ambientes.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${JD.util.esc(a.nome)}</option>`).join("");
   },
 
+  // ---------- Várias fotos (planta e ambiente) ----------
+  TIPOS_FOTO_PLANTA: [["inteira", "🪴 Planta inteira", "a planta toda, com o vaso"], ["folhas", "🔍 Folhas de perto", "frente e verso, manchas, pontas"],
+    ["local", "🌤️ Local e luz", "panorâmica mostrando onde ela fica e de onde vem a luz"]],
+  TIPOS_FOTO_AMBIENTE: [["geral", "🏠 Visão geral", "de um canto, pegando o máximo do espaço"], ["janela", "🪟 Janela ou entrada de luz", "aponte para a janela, de dentro"],
+    ["parede", "🧱 Outra parede ou canto", "o lado que não apareceu"], ["piso", "⬇️ Piso e plantas", "onde as plantas ficam"]],
+  MAX_FOTOS: 12,
+
+  // Fotos guardadas (planta ou ambiente). Dados antigos só tinham "foto": vira a primeira da lista.
+  fotosDe(o, tipoPadrao = "inteira") {
+    if (Array.isArray(o.fotos) && o.fotos.length) return o.fotos;
+    return o.foto ? [{ id: "antiga", img: o.foto, tipo: tipoPadrao, geo: o.fotoGeo || null, data: o.criadoEm || null }] : [];
+  },
+
+  // Campos de foto, um por tipo. Devolve um objeto que vai sendo preenchido: { tipo: { img, geo } }
+  slotsFotos(prefixo, tipos) {
+    return `<div class="slots">${tipos.map(([t, rot, dica]) => `<div class="slot"><b>${rot}</b><small class="sub">${dica}</small>
+      ${this.campoFoto(`${prefixo}-${t}`, "📷 Fotografar")}</div>`).join("")}</div>`;
+  },
+  ligarSlots(prefixo, tipos, aoMudar) {
+    const coleta = {};
+    for (const [t] of tipos) this.previewFoto(`${prefixo}-${t}`, (img, geo) => { coleta[t] = { img, geo }; aoMudar && aoMudar(t, coleta); });
+    return coleta;
+  },
+  novasFotos: (coleta) => Object.entries(coleta).map(([tipo, f]) => ({ id: JD.util.id(), img: f.img, tipo, geo: f.geo || null, data: JD.util.hoje() })),
+
+  galeria(fotos, dono) {
+    if (!fotos.length) return `<p class="sub">Nenhuma foto ainda.</p>`;
+    const rot = Object.fromEntries([...this.TIPOS_FOTO_PLANTA, ...this.TIPOS_FOTO_AMBIENTE].map(([t, r]) => [t, r]));
+    return `<div class="galeria">${fotos.slice().reverse().map((f) => `<button class="gfoto" onclick="JD.app.verFoto('${dono}','${f.id}')">
+      <img src="${f.img}" alt=""><span>${rot[f.tipo] || "📷"}${f.geo?.rumo != null ? " · 🧭" + JD.sol.ponto8(f.geo.rumo) : ""}</span></button>`).join("")}</div>`;
+  },
+
+  // dono = "p:<id>" (planta) ou "a:<id>" (ambiente)
+  async verFoto(dono, fotoId) {
+    const [k, id] = dono.split(":"), store = k === "p" ? "plantas" : "ambientes";
+    const o = this.dados[store].find((x) => x.id === id), fotos = this.fotosDe(o, k === "p" ? "inteira" : "geral");
+    const f = fotos.find((x) => x.id === fotoId); if (!f) return;
+    const voltarJs = k === "p" ? `JD.app.modalPlanta('${id}')` : `JD.app.modalAmbiente('${id}')`;
+    const voltar = () => (k === "p" ? this.modalPlanta(id) : this.modalAmbiente(id));
+    this.modal(`<h2>📷 Foto ${f.data ? JD.util.dataBR(f.data) : ""}</h2><img src="${f.img}" alt="" style="width:100%;border-radius:14px">
+      ${f.geo ? this.blocoExposicao(f.geo, k === "p" ? "planta" : "ambiente") : '<p class="sub">Sem localização nem direção.</p>'}
+      <div class="acoes"><button class="btn sec" id="vf-del">🗑️ Apagar foto</button><button class="btn" onclick="${voltarJs}">Voltar</button></div>`);
+    this.$("#vf-del").onclick = async () => {
+      if (!confirm("Apagar esta foto?")) return;
+      o.fotos = fotos.filter((x) => x.id !== fotoId);
+      this.atualizarCapa(o, k === "p" ? "inteira" : "geral");
+      await JD.db.salvar(store, this.limpa(o)); await this.recarregar(); voltar();
+    };
+  },
+
+  // Junta fotos novas às guardadas (máx. 12) e atualiza a capa (foto/fotoGeo) com a melhor foto do tipo principal
+  juntarFotos(o, novas, tipoCapa) {
+    o.fotos = [...this.fotosDe(o, tipoCapa), ...novas].slice(-this.MAX_FOTOS);
+    this.atualizarCapa(o, tipoCapa);
+  },
+  atualizarCapa(o, tipoCapa) {
+    const fs = o.fotos || [];
+    const capa = [...fs].reverse().find((f) => f.tipo === tipoCapa) || fs[fs.length - 1];
+    o.foto = capa ? capa.img : null;
+    o.fotoGeo = [...fs].reverse().find((f) => f.geo?.rumo != null)?.geo || capa?.geo || null;
+  },
+
+  // Fotos para a IA: as novas primeiro, depois as guardadas mais recentes de cada tipo, até "max"
+  fotosParaIA(guardadas, novas, max = 5) {
+    const lista = [...novas], tipos = new Set(novas.map((f) => f.tipo));
+    for (const f of [...guardadas].reverse()) if (lista.length < max && !tipos.has(f.tipo)) { lista.push(f); tipos.add(f.tipo); }
+    for (const f of [...guardadas].reverse()) if (lista.length < max && !lista.includes(f)) lista.push(f);
+    return lista.slice(0, max).map((f) => ({ imagem: f.img, tipo: f.tipo }));
+  },
+
+  // Texto do próximo cuidado: "pendente" quando nunca foi registrado
+  quandoCuidado(c, tipo) {
+    if (tipo === "rega" ? c.regaPendente : c.aduboPendente) return "pendente";
+    return JD.util.quando(tipo === "rega" ? c.proxima : c.proximoAdubo);
+  },
+
   modalNovaPlanta() {
-    let foto = null, ficha = null, fotoGeo = null;
+    let ficha = null;
+    const extras = this.TIPOS_FOTO_PLANTA.filter(([t]) => t !== "inteira");
     this.modal(`
       <h2>Nova planta</h2>
       ${this.campoFoto("np-foto", "📷 Toque para fotografar a planta<br><small>folha ou flor bem visível</small>")}
       <div id="np-id" class="sub" style="margin-top:8px">${JD.ia.demo() ? "Modo demo: a identificação é simulada até você ligar a IA em ⚙️." : ""}</div>
+      <details style="margin-top:10px"><summary class="sub">➕ Mais fotos (opcional): folhas de perto e local com a luz</summary>${this.slotsFotos("np", extras)}</details>
       <label>Espécie<select id="np-esp"><option value="">— identificar pela foto ou escolher —</option>
         ${JD.especies.map((e) => `<option value="${e.id}">${e.emoji} ${e.nome} (${e.cient})</option>`).join("")}</select></label>
       <label>Apelido<input id="np-nome" placeholder="ex.: Costela da sala"></label>
@@ -241,16 +319,20 @@ JD.app = {
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
         <label>Material<select id="np-mat"><option value="plastico">Plástico</option><option value="barro">Barro</option><option value="ceramica">Cerâmica</option><option value="canteiro">Canteiro</option></select></label></div>
       <label><input type="checkbox" id="np-dren" checked style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
+      <p class="sub" style="margin-top:10px">Já cuidou dela? Informe a data. Em branco, fica <b>pendente</b> até você registrar.</p>
+      <div class="grade2"><label>Última rega<input id="np-rega" type="date" max="${JD.util.hoje()}"></label>
+        <label>Último adubo<input id="np-adubo" type="date" max="${JD.util.hoje()}"></label></div>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
+    const coleta = this.ligarSlots("np", extras);
     this.previewFoto("np-foto", async (img, geo) => {
-      foto = img; fotoGeo = geo;
+      coleta.inteira = { img, geo };
       const alvo = this.$("#np-id"); alvo.textContent = "🔎 Identificando…";
       try {
         const r = await JD.ia.identificar(img);
         const c = r.candidatos?.[0];
         if (!c) { alvo.textContent = "Não reconheci a espécie. Escolha na lista ou tente outra foto."; return; }
-        alvo.innerHTML = `Parece <b>${JD.util.esc(c.nomesPopulares?.[0] || c.nomeCientifico)}</b> <i>(${JD.util.esc(c.nomeCientifico)})</i> — ${c.confianca}% de confiança${r.demo ? " · demo" : ""}`;
+        alvo.innerHTML = `Parece <b>${JD.util.esc(c.nomesPopulares?.[0] || c.nomeCientifico)}</b> <i>(${JD.util.esc(c.nomeCientifico)})</i>, ${c.confianca}% de confiança${r.demo ? " · demo" : ""}`;
         const local = JD.especies.find((e) => e.cient.toLowerCase() === c.nomeCientifico.toLowerCase());
         if (local) this.$("#np-esp").value = local.id;
         else ficha = await JD.ia.ficha(c.nomeCientifico, c.nomesPopulares?.[0]);
@@ -260,12 +342,19 @@ JD.app = {
     this.$("#np-ok").onclick = async () => {
       const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
       const p = {
-        id: JD.util.id(), apelido: this.$("#np-nome").value || "Minha planta", especieId, ficha, foto, fotoGeo,
+        id: JD.util.id(), apelido: this.$("#np-nome").value || "Minha planta", especieId, ficha,
         ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
         vaso: { diametroCm: +this.$("#np-diam").value || 20, material: this.$("#np-mat").value, drenagem: this.$("#np-dren").checked },
       };
+      const novas = this.novasFotos(coleta);
+      this.juntarFotos(p, novas, "inteira");
       await JD.db.salvar("plantas", p);
-      if (foto) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: foto, geo: fotoGeo });
+      for (const f of novas) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: f.tipo, geo: f.geo });
+      // Cuidados informados pela pessoa (sem XP: não foram feitos agora)
+      for (const [campo, tipo] of [["#np-rega", "rega"], ["#np-adubo", "adubo"]]) {
+        const data = this.$(campo).value;
+        if (data) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo, data, detalhe: "informado no cadastro" });
+      }
       await JD.game.ganhar("planta", this.perfil);
       this.fechar(); await this.recarregar(); this.ir("plantas");
     };
@@ -279,6 +368,8 @@ JD.app = {
     if (!f && esp.cient) { try { f = await JD.ia.ficha(esp.cient, esp.nome); } catch { f = null; } }
     const hist = this.dados.eventos.filter((e) => e.plantaId === id).sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
     const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍" };
+    const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
+    const fotos = this.fotosDe(p);
     this.modal(`
       <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">${u.esc(p.apelido)}</h2>
         <p class="sub">${u.esc(esp.nome || "")} · <i>${u.esc(esp.cient || "")}</i></p></div></div>
@@ -286,21 +377,31 @@ JD.app = {
       <p class="sub">Saúde ${p.saude ?? 80}/100 ${p.diagnostico ? "· " + u.esc(p.diagnostico.resumo) : ""}</p>
 
       <div class="grade2" style="margin-top:10px">
-        <div class="tile"><span>Próxima rega</span><b>💧 ${u.dataBR(c.proxima)}</b><small>a cada ~${c.intervalo} dias${c.adiadaPorChuva ? " · adiada pela chuva" : ""}</small></div>
-        <div class="tile"><span>Próximo adubo</span><b>🧪 ${u.dataBR(c.proximoAdubo)}</b><small>a cada ~${c.intAdubo} dias${c.crescendo ? "" : " (inverno)"}</small></div>
+        <div class="tile"><span>Próxima rega</span><b>💧 ${c.regaPendente ? "pendente" : u.dataBR(c.proxima)}</b>
+          <small>${c.regaPendente ? "nenhuma rega registrada" : `última ${u.dataBR(c.ultimaRega)} · a cada ~${c.intervalo} dias`}${c.adiadaPorChuva ? " · adiada pela chuva" : ""}</small></div>
+        <div class="tile"><span>Próximo adubo</span><b>🧪 ${c.aduboPendente ? "pendente" : u.dataBR(c.proximoAdubo)}</b>
+          <small>${c.aduboPendente ? "nenhuma adubação registrada" : `último ${u.dataBR(c.ultimoAdubo)} · a cada ~${c.intAdubo} dias${c.crescendo ? "" : " (inverno)"}`}</small></div>
       </div>
+      <p class="sub" style="margin-top:6px">✂️ Poda: ${c.ultimaPoda ? "última em " + u.dataBR(c.ultimaPoda) : "pendente (nenhuma registrada)"}</p>
       ${(c.alertas || []).length ? `<div class="card"><b>⚠️ Alertas</b><ul class="lista">${c.alertas.map((a) => `<li>${u.esc(a)}</li>`).join("")}</ul></div>` : ""}
 
-      <div class="acoes" style="justify-content:flex-start">
-        ${["rega", "adubo", "poda", "replantio"].map((t) => `<button class="btn mini sec" onclick="JD.app.registrar('${id}','${t}').then(()=>JD.app.modalPlanta('${id}'))">${icone[t]} ${t}</button>`).join("")}
-        <button class="btn mini" onclick="JD.app.modalDiagnostico('${id}')">🩺 Diagnóstico por foto</button>
+      <p class="sub" style="margin-top:12px">Registrar o que você fez hoje:</p>
+      <div class="acoes" style="justify-content:flex-start;margin-top:4px">
+        ${["rega", "adubo", "poda", "replantio"].map((t) => `<button class="btn mini sec" onclick="JD.app.registrar('${id}','${t}').then(()=>JD.app.modalPlanta('${id}'))">${icone[t]} ${feito[t]}</button>`).join("")}
       </div>
+      <div class="acoes" style="justify-content:flex-start;margin-top:4px">
+        <button class="btn mini" onclick="JD.app.modalDiagnostico('${id}')">🩺 Diagnóstico com fotos</button>
+        <button class="btn mini sec" onclick="JD.app.modalFotosPlanta('${id}')">📷 Adicionar fotos</button>
+      </div>
+
+      <h3 style="margin-top:16px">📸 Fotos (${fotos.length})</h3>
+      ${this.galeria(fotos, "p:" + id)}
 
       <h3 style="margin-top:16px">Ficha técnica ${f?.demo ? '<span class="tag">demo</span>' : ""}</h3>
       ${f ? `<ul class="lista">
         <li><b>Luz:</b> ${u.esc(f.luz)}${amb ? ` · local atual: ${u.esc(amb.luz || "?")}` : ""}</li>
         <li><b>Rega:</b> ${u.esc(f.regaComo)}</li>
-        <li><b>Umidade do ar:</b> ${u.esc(f.umidadeAr)} · <b>Temperatura:</b> ${f.temperaturaMinC}–${f.temperaturaMaxC} °C</li>
+        <li><b>Umidade do ar:</b> ${u.esc(f.umidadeAr)} · <b>Temperatura:</b> ${f.temperaturaMinC} a ${f.temperaturaMaxC} °C</li>
         <li><b>Adubo:</b> ${u.esc(f.aduboTipo)} · a cada ${f.aduboIntervaloDias} dias</li>
         <li><b>Substrato:</b> ${u.esc(f.substrato)}</li>
         <li><b>Tóxica para pets:</b> ${f.toxicaPets ? "sim ⚠️" : "não"}</li>
@@ -309,7 +410,7 @@ JD.app = {
       </ul>` : `<p class="sub">Ficha indisponível offline.</p>`}
 
       <h3 style="margin-top:16px">☀️ Luz e direção da foto</h3>
-      ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Esta foto não tem localização nem direção. Faça um 🩺 Diagnóstico por foto apontando o celular para a planta para registrar.</p>`}
+      ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Nenhuma foto com localização e direção. Tire uma foto "🌤️ Local e luz" apontando o celular para a planta.</p>`}
 
       <label>Ambiente<select id="pl-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
 
@@ -326,7 +427,24 @@ JD.app = {
     };
   },
 
-  limpa(p) { const c = { ...p }; delete c._calc; return c; },
+  modalFotosPlanta(id) {
+    const p = this.dados.plantas.find((x) => x.id === id);
+    this.modal(`<h2>📷 Fotos de ${JD.util.esc(p.apelido)}</h2>
+      <p class="sub">Tire quantas quiser, uma por tipo de cada vez. Elas ficam na galeria e entram no diagnóstico.</p>
+      ${this.slotsFotos("pf", this.TIPOS_FOTO_PLANTA)}
+      <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button><button class="btn" id="pf-ok" disabled>Salvar fotos</button></div>`);
+    const coleta = this.ligarSlots("pf", this.TIPOS_FOTO_PLANTA, () => (this.$("#pf-ok").disabled = false));
+    this.$("#pf-ok").onclick = async () => {
+      const novas = this.novasFotos(coleta);
+      this.juntarFotos(p, novas, "inteira");
+      await JD.db.salvar("plantas", this.limpa(p));
+      for (const f of novas) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "foto", data: JD.util.hoje(), detalhe: f.tipo, geo: f.geo });
+      for (let k = 0; k < novas.length; k++) await JD.game.ganhar("foto", this.perfil);
+      await this.recarregar(); JD.util.toast(`${novas.length} foto(s) salvas`); this.modalPlanta(id);
+    };
+  },
+
+  limpa(p) { const c = { ...p }; delete c._calc; delete c._grupo; delete c._dim; return c; },
 
   async apagarPlanta(id) {
     if (!confirm("Remover esta planta e o histórico dela?")) return;
@@ -338,35 +456,45 @@ JD.app = {
   modalDiagnostico(id) {
     const p = this.dados.plantas.find((x) => x.id === id);
     const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
+    const guardadas = this.fotosDe(p);
     this.modal(`
       <h2>🩺 Diagnóstico</h2>
-      <p class="sub">Foto atual da planta inteira, com boa luz. A IA avalia saúde e se o local é adequado.</p>
-      ${this.campoFoto("dg-foto", "📷 Fotografar agora")}
+      <p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz. ${guardadas.length ? `As fotos já salvas também entram (até 5 no total).` : ""}</p>
+      ${this.slotsFotos("dg", this.TIPOS_FOTO_PLANTA)}
+      <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button>
+        <button class="btn" id="dg-ok" ${guardadas.length ? "" : "disabled"}>🔎 Analisar</button></div>
       <div id="dg-res"></div>
-      <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button></div>
     `);
-    this.previewFoto("dg-foto", async (img, geo) => {
-      const res = this.$("#dg-res"); res.innerHTML = '<p class="sub">🔎 Analisando…</p>';
+    const coleta = this.ligarSlots("dg", this.TIPOS_FOTO_PLANTA, () => (this.$("#dg-ok").disabled = false));
+    this.$("#dg-ok").onclick = async () => {
+      const res = this.$("#dg-res"), botao = this.$("#dg-ok");
+      const novas = this.novasFotos(coleta), fotosIA = this.fotosParaIA(guardadas, novas);
+      if (!fotosIA.length) return;
+      botao.disabled = true; res.innerHTML = `<p class="sub">🔎 Analisando ${fotosIA.length} foto(s)…</p>`;
       try {
         const esp = this.especieDa(p);
+        const geo = [...novas, ...[...guardadas].reverse()].find((f) => f.geo?.rumo != null)?.geo || null;
         const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
         const expo = JD.sol.exposicao(geo);
         if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
-        const d = await JD.ia.diagnosticar(img, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null);
-        p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje() }; p.foto = img; if (geo) p.fotoGeo = geo;
+        const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null);
+        p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje(), fotos: fotosIA.length };
+        this.juntarFotos(p, novas, "inteira");
         await JD.db.salvar("plantas", this.limpa(p));
         await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "diagnostico", data: JD.util.hoje(), detalhe: d.resumo, geo });
         await JD.game.ganhar("diagnostico", this.perfil);
         await this.recarregar();
         const u = JD.util;
         res.innerHTML = `<div class="card"><h3>Saúde ${d.saude}/100 · urgência ${u.esc(d.urgencia)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
+          <p class="sub">${fotosIA.length} foto(s) analisadas</p>
           <p>${u.esc(d.resumo)}</p>
           <b>Sinais</b><ul class="lista">${d.sinais.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
           <b>Causas prováveis</b><ul class="lista">${d.causasProvaveis.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
           <b>O que fazer</b><ul class="lista">${d.acoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
           <p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p></div>${geo ? `<div class="card"><h3>☀️ Luz e direção</h3>${this.blocoExposicao(geo)}</div>` : ""}`;
-      } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; }
-    });
+        res.scrollIntoView({ behavior: "smooth" });
+      } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; botao.disabled = false; }
+    };
   },
 
   // ======================= JARDIM 3D =======================
@@ -383,7 +511,7 @@ JD.app = {
         ${a.foto ? `<img class="thumb" src="${a.foto}" alt="">` : `<div class="thumb">${a.interno === false ? "🌤️" : "🏠"}</div>`}
         <div class="cresce"><b>${u.esc(a.nome)}</b><br><span class="tag">${u.esc(a.luz || "?")}</span><span class="tag">${a.interno === false ? "externo" : "interno"}</span>
         <span class="tag">${a.largura || "?"}×${a.profundidade || "?"} m</span><span class="tag">janela ${a.orientacao || "?"}</span>
-        <span class="tag">${this.dados.plantas.filter((p) => p.ambienteId === a.id).length} plantas</span></div></div>`).join("") ||
+        <span class="tag">${this.dados.plantas.filter((p) => p.ambienteId === a.id).length} plantas</span>${(a.fotos || []).length ? `<span class="tag">📸 ${a.fotos.length}</span>` : ""}${a.modelo ? `<span class="tag">🪟 ${a.modelo.janelas.length} · 🛋️ ${a.modelo.objetos.length}</span>` : ""}</div></div>`).join("") ||
         `<div class="vazio">Fotografe a sala, a varanda ou o quintal: a IA estima luz, tamanho e os melhores pontos para cada planta.</div>`}
     `);
     JD.jardim3d.modoMover = false;
@@ -404,11 +532,16 @@ JD.app = {
 
   modalAmbiente(id) {
     const a = this.dados.ambientes.find((x) => x.id === id) || { id: JD.util.id(), nome: "", tipo: "sala", interno: true, luz: "luz indireta", orientacao: "N", largura: 3, profundidade: 3 };
+    const guardadas = this.fotosDe(a, "geral");
     const sel = (v, o) => o.map(([k, t]) => `<option value="${k}" ${String(v) === String(k) ? "selected" : ""}>${t}</option>`).join("");
+    const m = a.modelo;
     this.modal(`
       <h2>${id ? "Editar" : "Novo"} ambiente</h2>
-      ${this.campoFoto("am-foto", a.foto ? `<img src="${a.foto}" alt="">` : "📷 Fotografe o ambiente inteiro<br><small>de preferência mostrando a janela</small>")}
-      <div id="am-ia" class="sub" style="margin-top:8px"></div>
+      <p class="sub">Fotografe o espaço de vários ângulos. A cada análise a IA junta as fotos novas com as anteriores e vai completando o modelo 3D (medidas, janelas e móveis).</p>
+      ${guardadas.length ? `<h3 style="margin-top:10px">📸 Fotos salvas (${guardadas.length})</h3>${this.galeria(guardadas, "a:" + a.id)}` : ""}
+      ${this.slotsFotos("am", this.TIPOS_FOTO_AMBIENTE)}
+      <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="am-analisar" ${guardadas.length ? "" : "disabled"}>🔎 Analisar fotos com a IA</button></div>
+      <div id="am-ia" class="sub" style="margin-top:8px">${m ? `Modelo atual: ${m.janelas?.length || 0} janela(s), ${m.objetos?.length || 0} móvel(is), pé-direito ${m.peDireitoM || "?"} m · ${m.fotos || 0} foto(s) analisadas` : ""}</div>
       <div id="am-expo">${a.fotoGeo ? this.blocoExposicao(a.fotoGeo, "ambiente") : ""}</div>
       <label>Nome<input id="am-nome" value="${JD.util.esc(a.nome)}" placeholder="ex.: Varanda gourmet"></label>
       <div class="grade2">
@@ -425,33 +558,55 @@ JD.app = {
         <button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="am-ok">Salvar</button></div>
     `);
     // Foto apontando para a janela: o rumo da câmera é a orientação da janela (mais confiável que o palpite da IA)
+    const rumoJanela = (fotos) => (fotos.filter((f) => f.tipo === "janela" && f.geo?.rumo != null).pop() || fotos.filter((f) => f.geo?.rumo != null).pop())?.geo || null;
     const usarRumo = (geo) => {
       if (geo?.rumo == null) return false;
       this.$("#am-ori").value = JD.sol.ponto4(geo.rumo); return true;
     };
-    this.previewFoto("am-foto", async (img, geo) => {
-      a.foto = img; a.fotoGeo = geo || null; usarRumo(geo);
-      this.$("#am-expo").innerHTML = geo ? this.blocoExposicao(geo, "ambiente") : "";
-      const info = this.$("#am-ia"); info.textContent = "🔎 Analisando o ambiente…";
+    let pendentes = [];
+    const coleta = this.ligarSlots("am", this.TIPOS_FOTO_AMBIENTE, () => {
+      pendentes = this.novasFotos(coleta);
+      const geo = rumoJanela([...guardadas, ...pendentes]);
+      if (usarRumo(geo)) this.$("#am-expo").innerHTML = this.blocoExposicao(geo, "ambiente");
+      this.$("#am-analisar").disabled = false;
+    });
+    const aplicarForm = () => Object.assign(a, {
+      nome: this.$("#am-nome").value || "Ambiente", tipo: this.$("#am-tipo").value, interno: this.$("#am-int").value === "true",
+      luz: this.$("#am-luz").value, orientacao: this.$("#am-ori").value, largura: +this.$("#am-l").value || 3,
+      profundidade: +this.$("#am-p").value || 3, coberto: this.$("#am-cob").checked,
+    });
+    const guardarFotos = () => { if (pendentes.length) { this.juntarFotos(a, pendentes, "geral"); pendentes = []; for (const k in coleta) delete coleta[k]; } };
+
+    this.$("#am-analisar").onclick = async () => {
+      const info = this.$("#am-ia"), botao = this.$("#am-analisar");
+      const todas = [...this.fotosDe(a, "geral"), ...pendentes];
+      const fotosIA = this.fotosParaIA(this.fotosDe(a, "geral"), pendentes, 6);
+      botao.disabled = true; info.textContent = `🔎 Analisando ${fotosIA.length} foto(s) do ambiente…`;
       try {
-        const r = await JD.ia.analisarAmbiente(img, this.$("#am-tipo").value);
+        const rumos = todas.filter((f) => f.geo?.rumo != null).slice(-6).map((f) => ({ tipo: f.tipo, rumo: f.geo.rumo }));
+        const anterior = a.analiseIA ? { resumo: a.analiseIA.resumo, larguraM: a.analiseIA.larguraM, profundidadeM: a.analiseIA.profundidadeM, modelo: a.modelo } : null;
+        const r = await JD.ia.analisarAmbiente(fotosIA, this.$("#am-tipo").value, anterior, rumos.length ? rumos : null);
         a.analiseIA = r;
+        a.modelo = { peDireitoM: r.peDireitoM, janelas: r.janelasModelo || [], objetos: r.objetos || [], fotos: fotosIA.length, data: JD.util.hoje() };
         this.$("#am-luz").value = r.luz; this.$("#am-int").value = String(r.interno);
         if (r.orientacaoProvavel !== "indefinida") this.$("#am-ori").value = r.orientacaoProvavel;
-        const pelaBussola = usarRumo(geo);
         if (r.larguraM) this.$("#am-l").value = r.larguraM; if (r.profundidadeM) this.$("#am-p").value = r.profundidadeM;
-        info.innerHTML = `${JD.util.esc(r.resumo)}${r.demo ? " (demo)" : ""}${pelaBussola ? `<br>🧭 Janela marcada como ${JD.sol.nomePonto[JD.sol.ponto4(geo.rumo)]} pela bússola` : ""}<br>✅ ${r.pontosBonsParaPlantas.map(JD.util.esc).join("; ")}<br>⚠️ ${r.riscos.map(JD.util.esc).join("; ")}`;
-      } catch (e) { info.textContent = "Falha na análise: " + e.message; }
-    });
+        const geo = rumoJanela(todas), pelaBussola = usarRumo(geo);
+        aplicarForm(); guardarFotos(); delete a._grupo; delete a._dim;
+        await JD.db.salvar("ambientes", this.limpa(a)); // a análise já fica salva
+        const u = JD.util;
+        info.innerHTML = `${u.esc(r.resumo)}${r.demo ? " (demo)" : ""}${pelaBussola ? `<br>🧭 Janela marcada como ${JD.sol.nomePonto[JD.sol.ponto4(geo.rumo)]} pela bússola` : ""}
+          <br>📐 ${r.larguraM || "?"} × ${r.profundidadeM || "?"} m, pé-direito ${r.peDireitoM || "?"} m · 🪟 ${a.modelo.janelas.length} janela(s) · 🛋️ ${a.modelo.objetos.length} móvel(is)
+          <br>✅ ${r.pontosBonsParaPlantas.map(u.esc).join("; ")}<br>⚠️ ${r.riscos.map(u.esc).join("; ")}
+          <br><small>Salvo. Tire mais fotos de outros ângulos e analise de novo para refinar.</small>`;
+        botao.disabled = false;
+      } catch (e) { info.textContent = "Falha na análise: " + e.message; botao.disabled = false; }
+    };
     this.$("#am-ok").onclick = async () => {
-      Object.assign(a, {
-        nome: this.$("#am-nome").value || "Ambiente", tipo: this.$("#am-tipo").value, interno: this.$("#am-int").value === "true",
-        luz: this.$("#am-luz").value, orientacao: this.$("#am-ori").value, largura: +this.$("#am-l").value || 3,
-        profundidade: +this.$("#am-p").value || 3, coberto: this.$("#am-cob").checked,
-      });
-      delete a._grupo; delete a._dim;
-      await JD.db.salvar("ambientes", a);
-      if (!id) await JD.game.ganhar("ambiente", this.perfil);
+      const novo = !this.dados.ambientes.some((x) => x.id === a.id);
+      aplicarForm(); guardarFotos(); delete a._grupo; delete a._dim;
+      await JD.db.salvar("ambientes", this.limpa(a));
+      if (novo) await JD.game.ganhar("ambiente", this.perfil);
       this.fechar(); await this.recarregar(); this.ir("jardim");
     };
   },

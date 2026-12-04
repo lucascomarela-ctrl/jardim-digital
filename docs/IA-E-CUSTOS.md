@@ -17,6 +17,7 @@ Pesquisa feita em 02/12/2026. Preços em dólar, conferir nas páginas oficiais 
 - Imagem reduzida para 1024 px ≈ 1.400 tokens; prompt ≈ 600 tokens; resposta JSON ≈ 700 tokens.
 - (2.000 × 0,10 + 700 × 0,50) / 1.000.000 ≈ **US$ 0,00055 por análise** — cerca de **R$ 0,003**.
 - 1.000 fotos/mês ≈ US$ 0,55. Mesmo com muitos usuários, a IA é o menor custo do app.
+- Diagnóstico e ambiente com várias fotos: até 5 (diagnóstico) ou 6 (ambiente) imagens por chamada, cerca de US$ 0,0015 por análise. Continua irrisório.
 
 ## Alternativas avaliadas
 

@@ -24,6 +24,10 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Leitura do rótulo do adubo por foto (NPK, dose) | ✅ via IA (Supabase) |
 | Localização (GPS) e direção da câmera (bússola) gravadas em cada foto | ✅ |
 | Horas de sol direto pela posição solar (hoje, 21/06 e 21/12) | ✅ (sem obstáculos) |
+| Várias fotos por planta (inteira, folhas, local e luz) e diagnóstico com todas | ✅ |
+| Várias fotos por ambiente: IA refina medidas, janelas e móveis do modelo 3D | ✅ |
+| Miniatura 3D no formato da espécie (folhas largas, espada, pendente, roseta, palmeira…) | ✅ |
+| Rega, adubo e poda ficam pendentes até a pessoa registrar | ✅ |
 | Login e sincronização entre aparelhos | ⏳ roadmap |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 

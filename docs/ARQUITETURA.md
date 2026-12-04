@@ -17,12 +17,15 @@
 
 | Store | Campos principais |
 |---|---|
-| `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA, fotoGeo |
-| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotoGeo |
+| `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA, fotos[], fotoGeo, modelo {peDireitoM, janelas[], objetos[]} |
+| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotos[], fotoGeo |
 | `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca), data, detalhe, geo (fotos e diagnósticos) |
 | `adubos` | id, nome, npk, tipo (químico/orgânico), dose, foto |
 | `perfil` | xp, nivel, sequencia, conquistas, local {lat, lon, cidade}, workerUrl |
 | `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes) |
+
+`fotos[]` (desde 04/12/2026): `{ id, img, tipo, geo, data }`, até 12 por planta ou ambiente. Tipos de planta: inteira, folhas, local; de ambiente: geral, janela, parede, piso. `foto` e `fotoGeo` continuam como capa (`JD.app.atualizarCapa`); dados antigos só com `foto` viram a primeira da lista (`JD.app.fotosDe`).
+Cuidados: sem evento de rega ou adubo a planta fica pendente (próxima = hoje); nada é contado a partir de `criadoEm`.
 
 `fotoGeo` / `geo` (opcional, desde 04/12/2026): `{ lat, lon, precisaoM, rumo, rumoMag, declinacao, inclinacao, norteVerdadeiro, fonte: "sensores" | "exif" | "cidade", quando }`.
 `rumo` é para onde a câmera traseira apontava, em graus a partir do norte verdadeiro. Não precisou subir `DB_VERSAO`: são campos novos e opcionais.
@@ -53,6 +56,7 @@ Resultado: próxima data de rega/adubo de cada planta, e a lista "Hoje" com as a
 - v0.1: cada ambiente é um "piso" com as dimensões informadas (ou estimadas pela IA a partir da foto),
   paredes baixas, uma seta do sol pela orientação. Cada planta é um vaso + copa, cor da copa pela saúde.
   Toque na planta abre a ficha; arrastar no modo edição muda a posição.
+- Desde 04/12/2026: a miniatura de cada planta segue `especie.forma` (11 formatos, ver `JD.FORMAS`), com a cor das folhas e das flores e sorteio com semente no id (a mesma planta sai sempre igual). Janelas (painel azul) e móveis (caixas cinza) vêm de `ambiente.modelo`, estimado pela IA com várias fotos; "fundo" é a parede que aparece de frente na foto de visão geral.
 - Futuro: profundidade por foto (Depth Anything) ou varredura com LiDAR/WebXR para gerar o volume real.
 
 ## Gamificação (`js/gamificacao.js`)
