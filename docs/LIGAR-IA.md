@@ -48,7 +48,8 @@ Aba **Variables**, botão **New repository variable**:
    "Servidor de IA no Supabase" grava as chaves no projeto e publica a função `ia`.
 2. O endereço fica `https://SEU-PROJECT-REF.supabase.co/functions/v1/ia`. Abrindo no navegador,
    deve aparecer `{"ok":true,...}`.
-3. No app, em **Ajustes (⚙️) > URL do servidor de IA**, cole esse endereço e salve.
+3. No app publicado esse endereço já é o padrão (`JD.ia.URL_PADRAO` em `app/js/ia.js`). Se trocar de projeto, atualize ali
+   ou cole o novo em **Ajustes (⚙️) > URL do servidor de IA**. Escrever `demo` nesse campo força o modo demo.
 
 ## Segurança
 - O servidor só aceita chamadas do app publicado (`lucascomarela-ctrl.github.io`) e de `localhost`.

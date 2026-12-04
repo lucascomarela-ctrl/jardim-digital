@@ -1,5 +1,5 @@
 // Service worker: guarda o app para abrir offline. Mudou arquivos? Suba a VERSAO.
-const VERSAO = "jd-v0.1.0";
+const VERSAO = "jd-v0.1.1";
 const ARQUIVOS = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg",
   "js/util.js", "js/db.js", "js/especies.js", "js/clima.js", "js/rega.js", "js/ia.js", "js/gamificacao.js", "js/jardim3d.js", "js/app.js",

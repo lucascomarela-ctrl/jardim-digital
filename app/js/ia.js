@@ -1,6 +1,13 @@
-// Chamadas de IA. Com Worker configurado → IA real. Sem Worker → modo demo (respostas plausíveis).
+// Chamadas de IA. Com servidor configurado → IA real. Sem servidor → modo demo (respostas plausíveis).
+// No app publicado, o servidor do Supabase já vem como padrão; em Ajustes dá para trocar ou escrever "demo".
 JD.ia = {
-  url() { return (JD.app?.perfil?.workerUrl || "").replace(/\/+$/, ""); },
+  URL_PADRAO: "https://jlsgozzuoakjfiqzatid.supabase.co/functions/v1/ia",
+  url() {
+    const u = (JD.app?.perfil?.workerUrl || "").trim();
+    if (u.toLowerCase() === "demo") return "";
+    if (u) return u.replace(/\/+$/, "");
+    return location.hostname === "lucascomarela-ctrl.github.io" ? this.URL_PADRAO : "";
+  },
   demo() { return !this.url(); },
 
   // Reduz a foto no aparelho (≤ 1024 px, JPEG 0,8) — corta custo de IA e espaço no IndexedDB

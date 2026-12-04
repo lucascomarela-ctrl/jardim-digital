@@ -474,7 +474,7 @@ JD.app = {
       <div class="acoes" style="justify-content:flex-start"><button class="btn mini sec" id="aj-buscar">🔎 Buscar</button>
         <button class="btn mini sec" onclick="JD.app.tentarLocal(true)">📍 Usar GPS</button></div>
       <div id="aj-res"></div>
-      <label>URL do servidor de IA <small>(vazio = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
+      <label>URL do servidor de IA <small>(vazio = padrão do app; "demo" = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
       <div class="acoes" style="justify-content:flex-start">
         <button class="btn mini sec" id="aj-exp">⬇️ Exportar backup</button>
         <label class="btn mini sec" style="margin:0">⬆️ Importar<input type="file" id="aj-imp" accept=".json" hidden></label></div>

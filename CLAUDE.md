@@ -37,4 +37,5 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   variável `SUPABASE_PROJECT_REF`). O Worker da Cloudflare (`worker/`) é alternativa (`PUBLICAR_WORKER` = `sim`).
   As chaves `ANTHROPIC_API_KEY` e `PLANTNET_API_KEY` são secrets do repositório (o Lucas cadastra; nunca no código).
   Passo a passo em `docs/LIGAR-IA.md`.
+- IA real no ar desde 04/12/2026: https://jlsgozzuoakjfiqzatid.supabase.co/functions/v1/ia (padrão do app publicado).
 - Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real, login.

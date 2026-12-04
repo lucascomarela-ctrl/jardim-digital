@@ -13,15 +13,15 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Área | Situação |
 |---|---|
 | PWA instalável no celular (abre offline) | ✅ |
-| Cadastro de plantas por foto, com ficha técnica | ✅ (modo demo sem servidor; IA real via Worker) |
+| Cadastro de plantas por foto, com ficha técnica | ✅ (IA real via Supabase; modo demo como reserva) |
 | Ambientes (cômodos/varanda) com luz, orientação e dimensões | ✅ |
 | Mapa 3D do jardim (Three.js) com plantas coloridas pela saúde | ✅ |
 | Clima do local (Open-Meteo, sem chave) + localização | ✅ |
 | Motor de rega: frequência por espécie × clima × vaso × ambiente | ✅ |
 | Agenda do dia (regar / adubar) e registro de cuidados | ✅ |
 | Gamificação: XP, níveis, sequência, conquistas | ✅ |
-| Diagnóstico de local e de saúde por foto | ✅ via IA (Worker) |
-| Leitura do rótulo do adubo por foto (NPK, dose) | ✅ via IA (Worker) |
+| Diagnóstico de local e de saúde por foto | ✅ via IA (Supabase) |
+| Leitura do rótulo do adubo por foto (NPK, dose) | ✅ via IA (Supabase) |
 | Login e sincronização entre aparelhos | ⏳ roadmap |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
