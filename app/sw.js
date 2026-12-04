@@ -1,5 +1,5 @@
 // Service worker: guarda o app para abrir offline. Mudou arquivos? Suba a VERSAO.
-const VERSAO = "jd-v0.1.1";
+const VERSAO = "jd-v0.1.2";
 const ARQUIVOS = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg",
   "js/util.js", "js/db.js", "js/especies.js", "js/clima.js", "js/rega.js", "js/ia.js", "js/gamificacao.js", "js/jardim3d.js", "js/app.js",
@@ -14,6 +14,6 @@ self.addEventListener("activate", (e) => e.waitUntil(
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   // Clima e IA sempre da rede
-  if (e.request.method !== "GET" || /open-meteo|nominatim|workers\.dev/.test(url.host)) return;
+  if (e.request.method !== "GET" || /open-meteo|nominatim|workers\.dev|supabase\.co/.test(url.host)) return;
   e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
 });
