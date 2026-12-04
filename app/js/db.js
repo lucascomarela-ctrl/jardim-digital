@@ -29,17 +29,43 @@ JD.db = (() => {
     });
   }
 
+  // Registros que vão para o servidor (ver js/sync.js). No "kv" só o perfil.
+  const SINC = ["ambientes", "plantas", "eventos", "adubos"];
+  const sincroniza = (store, id) => SINC.includes(store) || (store === "kv" && id === "perfil");
+
+  async function marcarApagado(store, id) {
+    const r = await tx("kv", "readonly", (s) => s.get("sync:apagados"));
+    const lista = (r && r.valor) || [];
+    lista.push({ store, id, t: Date.now() });
+    await tx("kv", "readwrite", (s) => s.put({ id: "sync:apagados", valor: lista }));
+  }
+  const avisarSync = () => JD.sync && JD.sync.agendar();
+
   return {
+    STORES_SINC: SINC,
     todos: (store) => tx(store, "readonly", (s) => s.getAll()),
     pegar: (store, id) => tx(store, "readonly", (s) => s.get(id)),
-    salvar: (store, obj) => tx(store, "readwrite", (s) => s.put(obj)).then(() => obj),
-    apagar: (store, id) => tx(store, "readwrite", (s) => s.delete(id)),
+    // Salvar normal: carimba a hora da mudança (_t) para a sincronização saber o que é mais novo
+    async salvar(store, obj) {
+      if (sincroniza(store, obj.id)) obj._t = Date.now();
+      await tx(store, "readwrite", (s) => s.put(obj));
+      if (sincroniza(store, obj.id)) avisarSync();
+      return obj;
+    },
+    async apagar(store, id) {
+      await tx(store, "readwrite", (s) => s.delete(id));
+      if (sincroniza(store, id)) { await marcarApagado(store, id); avisarSync(); }
+    },
+    // Sem carimbo e sem avisar: usado ao aplicar o que veio do servidor
+    salvarBruto: (store, obj) => tx(store, "readwrite", (s) => s.put(obj)).then(() => obj),
+    apagarBruto: (store, id) => tx(store, "readwrite", (s) => s.delete(id)),
     // chave-valor simples (perfil, ajustes)
     async ler(chave, padrao) { const r = await this.pegar("kv", chave); return r ? r.valor : padrao; },
     gravar(chave, valor) { return this.salvar("kv", { id: chave, valor }); },
     async exportar() {
       const out = {};
       for (const s of STORES) out[s] = await this.todos(s);
+      out.kv = out.kv.filter((o) => o.id !== "conta" && !String(o.id).startsWith("sync:")); // sessão fica fora do backup
       return out;
     },
     async importar(dados) {

@@ -29,7 +29,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Miniatura 3D no formato da espécie (folhas largas, espada, pendente, roseta, palmeira…) | ✅ |
 | Rega, adubo e poda ficam pendentes até a pessoa registrar | ✅ |
 | Sem zoom do iPhone ao tocar nos campos de texto | ✅ |
-| Login e sincronização entre aparelhos | ⏳ roadmap |
+| Login (e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos | ✅ (Supabase Auth + Storage) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
 ## Como abrir
@@ -51,6 +51,7 @@ app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
   js/sol.js         posição do sol e horas de sol direto por direção
   js/rega.js        motor de rega e adubação
   js/ia.js          chamadas ao Worker (identificar, diagnosticar, ler adubo, analisar ambiente)
+  js/sync.js        conta e sincronização com o servidor (fotos enviadas uma vez, pelo hash)
   js/jardim3d.js    cena 3D (Three.js)
   js/gamificacao.js XP, níveis, conquistas
   js/app.js         telas e navegação

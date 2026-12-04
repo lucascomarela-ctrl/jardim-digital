@@ -18,7 +18,7 @@
 - [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D).
 
 ## v0.4 — conta e compartilhamento
-- [ ] Login (Supabase ou Cloudflare D1) e sincronização entre aparelhos.
+- [x] Login (Supabase Auth, e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos (04/12/2026).
 - [ ] Jardim compartilhado com a família (quem regou hoje).
 
 ## Ideias

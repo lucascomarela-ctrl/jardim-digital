@@ -1,0 +1,180 @@
+// Conta e sincronização com o servidor (Supabase, via função "ia": rotas conta/*, dados/*, fotos/*).
+// - Cada registro salvo ganha "_t" (hora da mudança, em JD.db.salvar). Vale o mais novo (último a gravar).
+// - Apagados viram "lápide" (kv "sync:apagados") até o servidor confirmar.
+// - Fotos (data URL) saem do registro e vão uma vez só para o servidor, pelo hash SHA-256: no JSON fica "jdimg:<hash>".
+// - Primeiro login num aparelho: manda tudo o que já existe nele e recebe o que está no servidor, sem apagar nada.
+// - Sem servidor (modo demo, localhost) a sincronização fica desligada e o app segue só com o IndexedDB.
+JD.sync = {
+  conta: null,        // { email, uid, access, refresh, expira, desde, ultimoEnvio, ultimaSinc }
+  estado: "off",      // off | ok | sincronizando | erro
+  erro: "",
+  _timer: null,
+  _rodando: null,
+
+  disponivel: () => !!JD.ia.url(),
+  logado() { return !!this.conta?.refresh; },
+
+  async iniciar() {
+    this.conta = await JD.db.ler("conta", null);
+    if (!this.disponivel() || !this.logado()) { this.estado = "off"; return; }
+    this.estado = "ok";
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") this.agendar(500); });
+    setInterval(() => this.agendar(0), 3 * 60000);
+    this.agendar(1500);
+  },
+
+  async _guardarConta() { await JD.db.salvarBruto("kv", { id: "conta", valor: this.conta }); },
+
+  async _post(rota, corpo, autenticado = true) {
+    const h = { "Content-Type": "application/json" };
+    if (autenticado) h.Authorization = "Bearer " + (await this._token());
+    const r = await fetch(`${JD.ia.url()}/${rota}`, { method: "POST", headers: h, body: JSON.stringify(corpo) });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 401 && autenticado) { this.estado = "erro"; this.erro = d.erro || "sessão expirada"; }
+    if (!r.ok) throw new Error(d.erro || `Erro ${r.status}`);
+    return d;
+  },
+
+  async _token() {
+    const c = this.conta;
+    if (!c) throw new Error("faça login");
+    if (!c.expira || c.expira * 1000 - Date.now() < 60000) {
+      const { sessao } = await this._post("conta/renovar", { refresh: c.refresh }, false);
+      Object.assign(c, sessao); await this._guardarConta();
+    }
+    return c.access;
+  },
+
+  // ---------- conta ----------
+  async entrar(email, senha, criar = false) {
+    const { sessao } = await this._post(criar ? "conta/criar" : "conta/entrar", { email, senha }, false);
+    const mesmoUsuario = this.conta?.uid === sessao.uid;
+    this.conta = { ...(mesmoUsuario ? this.conta : {}), ...sessao, desde: mesmoUsuario ? this.conta.desde || 0 : 0, ultimoEnvio: mesmoUsuario ? this.conta.ultimoEnvio || 0 : 0 };
+    await this._guardarConta();
+    this.estado = "ok"; this.erro = "";
+    return this.sincronizar();
+  },
+
+  async sair() {
+    try { await this.sincronizar(); } catch {}
+    this.conta = null; this.estado = "off";
+    await JD.db.apagarBruto("kv", "conta");
+  },
+
+  agendar(ms = 4000) {
+    if (!this.disponivel() || !this.logado()) return;
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => this.sincronizar().catch(() => {}), ms);
+  },
+
+  // ---------- fotos ----------
+  async _hash(texto) {
+    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(texto));
+    return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+  },
+  // Troca as data URLs por "jdimg:<hash>" e devolve { dado, fotos: Map(hash → dataURL) }
+  async _semFotos(obj) {
+    const fotos = new Map();
+    const andar = async (v) => {
+      if (typeof v === "string" && v.startsWith("data:image")) { const h = await this._hash(v); fotos.set(h, v); return "jdimg:" + h; }
+      if (Array.isArray(v)) { const out = []; for (const x of v) out.push(await andar(x)); return out; }
+      if (v && typeof v === "object") {
+        const out = {};
+        for (const [k, x] of Object.entries(v)) if (!k.startsWith("_")) out[k] = await andar(x);
+        return out;
+      }
+      return v;
+    };
+    return { dado: await andar(obj), fotos };
+  },
+  // Caminho inverso: "jdimg:<hash>" → data URL (do registro local, se já tiver, ou baixando)
+  async _comFotos(dado, local) {
+    const conhecidas = local ? (await this._semFotos(local)).fotos : new Map();
+    const andar = async (v) => {
+      if (typeof v === "string" && v.startsWith("jdimg:")) {
+        const h = v.slice(6);
+        if (!conhecidas.has(h)) conhecidas.set(h, (await this._post("fotos/baixar", { hash: h })).imagem);
+        return conhecidas.get(h);
+      }
+      if (Array.isArray(v)) { const out = []; for (const x of v) out.push(await andar(x)); return out; }
+      if (v && typeof v === "object") { const out = {}; for (const [k, x] of Object.entries(v)) out[k] = await andar(x); return out; }
+      return v;
+    };
+    return andar(dado);
+  },
+
+  // ---------- sincronização ----------
+  sincronizar() {
+    if (!this.disponivel() || !this.logado()) return Promise.resolve(null);
+    if (this._rodando) return this._rodando;
+    this._rodando = this._sincronizar().finally(() => { this._rodando = null; });
+    return this._rodando;
+  },
+
+  async _sincronizar() {
+    const c = this.conta, inicio = Date.now();
+    this.estado = "sincronizando"; this._avisarTela();
+    try {
+      // 1) O que mudou aqui desde o último envio (no primeiro, tudo)
+      const registros = [], fotos = new Map();
+      for (const store of [...JD.db.STORES_SINC, "kv"]) {
+        const lista = store === "kv" ? [await JD.db.pegar("kv", "perfil")].filter(Boolean) : await JD.db.todos(store);
+        for (const o of lista) {
+          const t = o._t || 1; // registro antigo, de antes da sincronização: perde para o servidor
+          if (c.ultimoEnvio && t <= c.ultimoEnvio) continue;
+          if (o._srv && o._srv === o._t) continue; // veio do servidor e não mudou aqui
+          const s = await this._semFotos(o);
+          s.fotos.forEach((v, k) => fotos.set(k, v));
+          registros.push({ store, id: o.id, t, dado: s.dado });
+        }
+      }
+      const apagados = await JD.db.ler("sync:apagados", []);
+      for (const a of apagados) registros.push({ store: a.store, id: a.id, t: a.t, apagado: true });
+
+      // 2) Fotos que o servidor ainda não tem (antes dos registros que apontam para elas)
+      if (fotos.size) {
+        const { faltando } = await this._post("fotos/faltando", { hashes: [...fotos.keys()] });
+        for (const h of faltando) await this._post("fotos/enviar", { hash: h, imagem: fotos.get(h) });
+      }
+
+      // 3) Troca: manda o que mudou aqui e recebe o que mudou lá
+      const r = await this._post("dados/sincronizar", { desde: c.desde || 0, registros });
+      await JD.db.salvarBruto("kv", { id: "sync:apagados", valor: (await JD.db.ler("sync:apagados", [])).slice(apagados.length) });
+
+      // 4) Aplica o que veio do servidor, se for mais novo que o daqui
+      let mudou = 0;
+      for (const x of r.registros || []) {
+        const local = x.store === "kv" ? await JD.db.pegar("kv", x.id) : await JD.db.pegar(x.store, x.id);
+        if (local && (local._t || 1) > x.t) continue; // daqui é mais novo: vai no próximo envio
+        if (x.apagado) { if (local) { await JD.db.apagarBruto(x.store, x.id); mudou++; } continue; }
+        const dado = await this._comFotos(x.dado, local);
+        await JD.db.salvarBruto(x.store, { ...dado, _t: x.t, _srv: x.t });
+        mudou++;
+      }
+      c.desde = r.agora; c.ultimoEnvio = inicio; c.ultimaSinc = Date.now();
+      await this._guardarConta();
+      this.estado = "ok"; this.erro = "";
+      if (mudou) await this._recarregarApp();
+      return { enviados: registros.length, recebidos: mudou };
+    } catch (e) {
+      this.estado = "erro"; this.erro = e.message;
+      throw e;
+    } finally { this._avisarTela(); }
+  },
+
+  async _recarregarApp() {
+    const app = JD.app;
+    app.perfil = await JD.db.ler("perfil", app.perfil);
+    await app.recarregar();
+    if (!document.querySelector("#modal")?.open) app.ir(app.tela);
+  },
+
+  // Ícone de nuvem no topo
+  _avisarTela() {
+    const el = document.getElementById("pill-nuvem");
+    if (!el) return;
+    el.hidden = !this.logado();
+    el.textContent = { sincronizando: "🔄", erro: "⚠️" }[this.estado] || "☁️";
+    el.title = this.estado === "erro" ? "Erro na sincronização: " + this.erro : this.conta?.ultimaSinc ? "Sincronizado " + new Date(this.conta.ultimaSinc).toLocaleTimeString("pt-BR") : "";
+  },
+};

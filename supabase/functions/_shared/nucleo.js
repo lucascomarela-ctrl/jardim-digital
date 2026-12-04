@@ -30,7 +30,7 @@ const cabecalhosCors = (origem) =>
     ? {
         "Access-Control-Allow-Origin": origem,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, Authorization",
         Vary: "Origin",
       }
     : {};
@@ -170,8 +170,11 @@ async function identificarPlantNet(env, corpo) {
   };
 }
 
-export function criarTratador(sdkAnthropic) {
+// extras: rotas a mais (ex.: conta e dados no Supabase), no formato { "rota": (corpo, request, env) => objeto }
+let EXTRAS = {};
+export function criarTratador(sdkAnthropic, extras = {}) {
   Anthropic = sdkAnthropic;
+  EXTRAS = extras;
   return tratar;
 }
 
@@ -190,10 +193,12 @@ async function tratar(request, env) {
 
     try {
       const corpo = await request.json();
+      if (Object.hasOwn(EXTRAS, rota)) return json(await EXTRAS[rota](corpo, request, env), 200, cors);
       if (rota === "identificar") return json(await identificarPlantNet(env, corpo), 200, cors);
       if (rota in ESQUEMAS) return json(await perguntarClaude(env, rota, corpo), 200, cors);
       return json({ erro: "rota desconhecida" }, 404, cors);
     } catch (e) {
+      if (e && e.status) return json({ erro: e.message }, e.status, cors);
       if (e instanceof Anthropic.RateLimitError) return json({ erro: "limite de uso da IA, tente em instantes" }, 429, cors);
       if (e instanceof Anthropic.APIError) return json({ erro: `IA: ${e.message}` }, 502, cors);
       return json({ erro: String(e.message || e) }, 400, cors);

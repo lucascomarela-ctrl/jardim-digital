@@ -13,6 +13,8 @@ JD.app = {
     await this.recarregar();
     this.ir("hoje");
     if (!this.perfil.local) this.tentarLocal();
+    document.getElementById("pill-nuvem").addEventListener("click", () => this.modalAjustes());
+    JD.sync.iniciar().then(() => JD.sync._avisarTela());
   },
 
   async recarregar() {
@@ -690,6 +692,47 @@ JD.app = {
 
   async apagarAdubo(id) { await JD.db.apagar("adubos", id); await this.recarregar(); this.tela_perfil(); },
 
+  // ---------- Conta (login) e sincronização ----------
+  blocoConta() {
+    const S = JD.sync, u = JD.util;
+    if (!S.disponivel()) return `<p class="sub">A cópia no servidor funciona no app publicado (com o servidor ligado). Aqui os dados ficam só neste aparelho.</p>`;
+    if (S.logado()) {
+      const quando = S.conta.ultimaSinc ? new Date(S.conta.ultimaSinc).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "ainda não";
+      return `<p class="sub">Conectado como <b>${u.esc(S.conta.email)}</b>. Tudo o que você lança é salvo no servidor e aparece nos outros aparelhos em que entrar com a mesma conta.</p>
+        <p class="sub">Última sincronização: ${quando}${S.estado === "erro" ? ` · ⚠️ ${u.esc(S.erro)}` : ""}</p>
+        <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="aj-sinc">🔄 Sincronizar agora</button><button class="btn mini sec" id="aj-sair">Sair</button></div>`;
+    }
+    return `<p class="sub">Entre para guardar plantas, cuidados, fotos e ambientes no servidor. O que já está neste celular é enviado e nada se perde.</p>
+      <label>E-mail<input id="aj-email" type="email" autocomplete="username" inputmode="email"></label>
+      <label>Senha (mín. 8 caracteres)<input id="aj-senha" type="password" autocomplete="current-password"></label>
+      <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="aj-entrar">Entrar</button><button class="btn mini sec" id="aj-criar">Criar conta</button></div>
+      <div id="aj-conta-msg" class="sub"></div>`;
+  },
+
+  ligarConta() {
+    const S = JD.sync, msg = (t) => { const el = this.$("#aj-conta-msg"); if (el) el.textContent = t; };
+    const redesenhar = () => { this.$("#aj-conta").innerHTML = this.blocoConta(); this.ligarConta(); };
+    const entrar = (criar) => async () => {
+      const email = this.$("#aj-email").value.trim(), senha = this.$("#aj-senha").value;
+      msg(criar ? "Criando a conta…" : "Entrando…");
+      try {
+        const r = await S.entrar(email, senha, criar);
+        JD.util.toast(`Conectado. ${r?.enviados || 0} registro(s) enviados, ${r?.recebidos || 0} recebidos.`);
+        redesenhar();
+      } catch (e) { msg("⚠️ " + e.message); }
+    };
+    if (this.$("#aj-entrar")) { this.$("#aj-entrar").onclick = entrar(false); this.$("#aj-criar").onclick = entrar(true); }
+    if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
+      try { const r = await S.sincronizar(); JD.util.toast(`Sincronizado: ${r?.enviados || 0} enviado(s), ${r?.recebidos || 0} recebido(s)`); }
+      catch (e) { JD.util.toast("Falha: " + e.message); }
+      redesenhar();
+    };
+    if (this.$("#aj-sair")) this.$("#aj-sair").onclick = async () => {
+      if (!confirm("Sair da conta? Os dados continuam neste aparelho e no servidor.")) return;
+      await S.sair(); redesenhar(); JD.sync._avisarTela();
+    };
+  },
+
   // ======================= AJUSTES =======================
   modalAjustes() {
     const p = this.perfil;
@@ -700,12 +743,15 @@ JD.app = {
       <div class="acoes" style="justify-content:flex-start"><button class="btn mini sec" id="aj-buscar">🔎 Buscar</button>
         <button class="btn mini sec" onclick="JD.app.tentarLocal(true)">📍 Usar GPS</button></div>
       <div id="aj-res"></div>
+      <h3 style="margin-top:16px">☁️ Conta e cópia no servidor</h3>
+      <div id="aj-conta">${this.blocoConta()}</div>
       <label>URL do servidor de IA <small>(vazio = padrão do app; "demo" = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
       <div class="acoes" style="justify-content:flex-start">
         <button class="btn mini sec" id="aj-exp">⬇️ Exportar backup</button>
         <label class="btn mini sec" style="margin:0">⬆️ Importar<input type="file" id="aj-imp" accept=".json" hidden></label></div>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="aj-ok">Salvar</button></div>
     `);
+    this.ligarConta();
     this.$("#aj-buscar").onclick = async () => {
       const lista = await JD.clima.buscarCidade(this.$("#aj-cidade").value);
       this.$("#aj-res").innerHTML = lista.map((l, i) => `<button class="btn mini sec" style="margin:4px 4px 0 0" data-i="${i}">${JD.util.esc(l.cidade)}</button>`).join("") || '<p class="sub">Nada encontrado.</p>';

@@ -20,6 +20,8 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - Planta e ambiente têm várias fotos (`fotos[]`, até 12; `foto` é só a capa). Diagnóstico manda até 5 para a IA, ambiente até 6.
   Rega e adubo sem registro ficam pendentes: nunca contar cuidados a partir da data do cadastro.
 - A miniatura 3D vem de `especie.forma`; espécie nova na base local precisa de `forma` (e `corFlor` se florir).
+- Dados no servidor: todo registro gravado passa por `JD.db.salvar` (carimba `_t` e sincroniza). Nunca gravar direto no
+  IndexedDB fora de `db.js`. Store nova que precise ir para o servidor: incluir em `SINC` (db.js) e em `STORES` (dados.js).
 - Ao terminar um ajuste: atualizar a tabela do `README.md` e o `docs/ROADMAP.md`, e anotar no
   `docs/CHANGELOG.md` (data, o que mudou).
 
@@ -45,4 +47,5 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   As chaves `ANTHROPIC_API_KEY` e `PLANTNET_API_KEY` são secrets do repositório (o Lucas cadastra; nunca no código).
   Passo a passo em `docs/LIGAR-IA.md`.
 - IA real no ar desde 04/12/2026: https://jlsgozzuoakjfiqzatid.supabase.co/functions/v1/ia (padrão do app publicado).
-- Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real, login.
+- Login e dados no servidor no ar desde 04/12/2026 (Supabase Auth + Storage pela função `ia`).
+- Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real.
