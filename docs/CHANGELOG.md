@@ -1,6 +1,7 @@
 # Changelog
 
 ## 04/12/2026
+- iPhone não dá mais zoom ao tocar numa caixa de texto: todos os campos (texto, data, número, lista) usam letra de 16 px.
 - Cadastro de planta não dá mais rega nem adubo como feitos na data do cadastro: ficam **pendentes** até a pessoa registrar (ou informar a data no cadastro). A ficha mostra também a poda como pendente, e os botões viraram "Reguei, Adubei, Podei, Replantei".
 - Várias fotos por planta (planta inteira, folhas de perto, local e luz), com galeria na ficha. O diagnóstico manda até 5 fotos para a IA (as novas e as salvas mais recentes de cada tipo).
 - Várias fotos por ambiente (visão geral, janela, outra parede, piso). O botão "Analisar fotos com a IA" junta as fotos novas com a análise anterior e devolve medidas, pé-direito, janelas e móveis, que aparecem no Jardim 3D.
