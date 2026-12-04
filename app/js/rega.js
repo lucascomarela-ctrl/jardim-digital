@@ -30,12 +30,14 @@ JD.rega = {
     }
 
     const intervalo = Math.max(1, Math.round(especie.rega * f));
-    const ultimaRega = this.ultimo(eventos, planta.id, "rega") || planta.criadoEm || u.hoje();
-    let proxima = u.somaDias(ultimaRega, intervalo);
+    // Sem rega registrada: fica pendente (para hoje), nada é dado como feito na data do cadastro
+    const ultimaRega = this.ultimo(eventos, planta.id, "rega");
+    const regaPendente = !ultimaRega;
+    let proxima = regaPendente ? u.hoje() : u.somaDias(ultimaRega, intervalo);
 
     // Chuva adia a rega de planta exposta
     let adiadaPorChuva = false;
-    if (externo && ambiente.coberto !== true && clima.chuva3d >= 5 && u.difDias(proxima, u.hoje()) <= 1) {
+    if (externo && ambiente.coberto !== true && clima.chuva3d >= 5 && u.difDias(proxima, u.hoje()) <= 1 && !regaPendente) {
       proxima = u.somaDias(u.hoje(), 2); adiadaPorChuva = true;
       motivos.push(`chuva prevista (${Math.round(clima.chuva3d)} mm)`);
     }
@@ -43,8 +45,10 @@ JD.rega = {
     // Adubo
     const crescendo = u.estacaoDeCrescimento(JD.app?.perfil?.local?.lat);
     const intAdubo = Math.round(especie.adubo * (crescendo ? 1 : 2));
-    const ultimoAdubo = this.ultimo(eventos, planta.id, "adubo") || planta.criadoEm || u.hoje();
-    const proximoAdubo = u.somaDias(ultimoAdubo, intAdubo);
+    const ultimoAdubo = this.ultimo(eventos, planta.id, "adubo");
+    const aduboPendente = !ultimoAdubo;
+    const proximoAdubo = aduboPendente ? u.hoje() : u.somaDias(ultimoAdubo, intAdubo);
+    const ultimaPoda = this.ultimo(eventos, planta.id, "poda") || null;
 
     // Alertas
     const alertas = [];
@@ -52,7 +56,7 @@ JD.rega = {
     if (clima.tMin < (especie.tMin ?? 10) && (externo || ambiente?.luz === "sol pleno")) alertas.push(`frio abaixo de ${especie.tMin}°C previsto`);
     if (ambiente && this.luzRuim(especie.luz, ambiente.luz)) alertas.push(`luz do local (${ambiente.luz}) diferente do ideal (${especie.luz})`);
 
-    return { intervalo, ultimaRega, proxima, adiadaPorChuva, motivos, intAdubo, proximoAdubo, crescendo, alertas };
+    return { intervalo, ultimaRega, regaPendente, proxima, adiadaPorChuva, motivos, intAdubo, ultimoAdubo, aduboPendente, proximoAdubo, ultimaPoda, crescendo, alertas };
   },
 
   ultimo(eventos, plantaId, tipo) {

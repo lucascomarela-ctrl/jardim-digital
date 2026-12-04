@@ -1,6 +1,11 @@
 # Changelog
 
 ## 04/12/2026
+- Cadastro de planta não dá mais rega nem adubo como feitos na data do cadastro: ficam **pendentes** até a pessoa registrar (ou informar a data no cadastro). A ficha mostra também a poda como pendente, e os botões viraram "Reguei, Adubei, Podei, Replantei".
+- Várias fotos por planta (planta inteira, folhas de perto, local e luz), com galeria na ficha. O diagnóstico manda até 5 fotos para a IA (as novas e as salvas mais recentes de cada tipo).
+- Várias fotos por ambiente (visão geral, janela, outra parede, piso). O botão "Analisar fotos com a IA" junta as fotos novas com a análise anterior e devolve medidas, pé-direito, janelas e móveis, que aparecem no Jardim 3D.
+- Miniatura 3D de cada planta no formato da espécie (folhas largas, espada, pendente, roseta, arbusto, árvore, capim, cacto, florífera, palmeira, samambaia), com cor das folhas e das flores. A ficha da IA ganhou os campos `forma`, `corFolhas`, `corFlores` e `alturaTipicaVasoM`; fichas antigas usam um palpite pelo nome.
+- Servidor de IA aceita `imagens` (até 6, cada uma com o tipo) em `/diagnostico` e `/ambiente`; `imagem` continua valendo.
 - Fotos de planta, diagnóstico e ambiente agora gravam a localização (GPS) e a direção para onde a câmera apontava (bússola, corrigida para o norte verdadeiro pelo modelo WMM2025). No iPhone, o app pede a permissão de movimento no toque; se não conseguir, mostra o botão "Ativar bússola". Foto da galeria usa o GPS e a direção do EXIF, quando existem.
 - Ficha da planta e diagnóstico mostram "Luz e direção da foto": horas de sol direto possíveis hoje, em 21/06 e em 21/12, para a frente e o fundo da planta, calculadas pela posição do sol (sem contar prédios e muros). No ambiente, o rumo da câmera preenche "Janela voltada para".
 - O diagnóstico por foto envia essas horas de sol para a IA avaliar se o local está bom.

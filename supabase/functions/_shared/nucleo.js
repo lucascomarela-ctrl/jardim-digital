@@ -2,10 +2,10 @@
 // Guarda as chaves e expõe 5 rotas JSON para o app:
 //   POST /identificar  { imagem }                       → espécie (Pl@ntNet, grátis)
 //   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
-//   POST /diagnostico  { imagem, planta, ambiente }     → saúde + local adequado
+//   POST /diagnostico  { imagens | imagem, planta, ambiente } → saúde + local adequado (várias fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
-//   POST /ambiente     { imagem, tipo }                 → luz, orientação, dimensões, pontos
-// "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px).
+//   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
+// "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 6.
 
 // O SDK da Anthropic é injetado por quem usa o núcleo (npm: no Supabase, pacote na Cloudflare).
 let Anthropic;
@@ -49,6 +49,9 @@ const S = (props) => ({ type: "object", properties: props, required: Object.keys
 const str = { type: "string" };
 const num = { type: "number" };
 const lista = { type: "array", items: str };
+const FORMAS = ["folhas-largas", "folhas-espada", "pendente", "roseta", "arbusto", "arvore", "capim", "cacto", "florifera", "palmeira", "samambaia"];
+const PAREDE = { type: "string", enum: ["fundo", "esquerda", "direita", "frente"] };
+const POSICAO = { type: "number", description: "0 a 1 ao longo da parede: no fundo e na frente, da esquerda para a direita; nas laterais, da frente (perto da câmera) para o fundo" };
 
 const ESQUEMAS = {
   ficha: S({
@@ -59,6 +62,10 @@ const ESQUEMAS = {
     aduboIntervaloDias: num, aduboTipo: str, substrato: str,
     toxicaPets: { type: "boolean" }, porteAdulto: str, crescimento: str,
     cuidadosEspeciais: lista, problemasComuns: lista,
+    forma: { type: "string", enum: FORMAS, description: "formato visual da planta adulta em vaso" },
+    corFolhas: { type: "string", description: "cor típica das folhas em hexadecimal, ex. #2f8f4e" },
+    corFlores: { type: "string", description: "cor típica das flores em hexadecimal, ou vazio se não floresce em casa" },
+    alturaTipicaVasoM: num,
   }),
   diagnostico: S({
     saude: { type: "number", description: "0 a 100" },
@@ -81,6 +88,9 @@ const ESQUEMAS = {
     orientacaoProvavel: { type: "string", enum: ["N", "S", "L", "O", "indefinida"] },
     larguraM: num, profundidadeM: num,
     janelas: lista, pontosBonsParaPlantas: lista, riscos: lista, resumo: str,
+    peDireitoM: num,
+    janelasModelo: { type: "array", items: S({ parede: PAREDE, posicao: POSICAO, larguraM: num, alturaM: num, peitorilM: num }) },
+    objetos: { type: "array", items: S({ nome: str, parede: { type: "string", enum: ["fundo", "esquerda", "direita", "frente", "centro"] }, posicao: POSICAO, larguraM: num, profundidadeM: num, alturaM: num }) },
   }),
 };
 
@@ -88,26 +98,41 @@ const PROMPTS = {
   ficha: (b) =>
     `Você é agrônomo especialista em plantas ornamentais e de vaso no Brasil. Monte a ficha técnica da espécie "${b.nomeCientifico}"` +
     (b.nomePopular ? ` (conhecida como ${b.nomePopular})` : "") +
-    ` para cultivo doméstico. Intervalos em dias para clima ameno; textos curtos, em português do Brasil.`,
+    ` para cultivo doméstico. Intervalos em dias para clima ameno; textos curtos, em português do Brasil. ` +
+    `Em "forma", escolha o formato visual que mais lembra a planta em vaso (usado para desenhar a miniatura 3D).`,
   diagnostico: (b) =>
-    `Você é agrônomo. Avalie a saúde desta planta pela foto.\nPlanta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
+    `Você é agrônomo. Avalie a saúde desta planta pelas fotos (podem ser várias: planta inteira, folhas de perto, local e iluminação). ` +
+    `Use os detalhes das folhas para sinais de praga, doença ou falta de nutriente, e as fotos do local para julgar luz e exposição.\n` +
+    `Planta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
     `Diga se o local é adequado para a espécie (luz, vento, sol direto). Ações práticas e curtas, em português do Brasil.`,
   adubo: () =>
     `Leia o rótulo/embalagem deste fertilizante. Extraia nome, marca, NPK (formato N-P-K), tipo, dose e frequência recomendadas. ` +
     `Se não estiver legível, use "desconhecido". Português do Brasil.`,
   ambiente: (b) =>
-    `Esta é a foto de um ambiente (${b.tipo || "cômodo/varanda"}) onde a pessoa cultiva plantas. Estime a luminosidade, se é interno, ` +
-    `a orientação provável pela luz, largura e profundidade aproximadas em metros, onde estão as janelas, os melhores pontos para plantas e riscos ` +
-    `(ar-condicionado, corrente de ar, sol forte da tarde). Português do Brasil.`,
+    `Estas são fotos de um ambiente (${b.tipo || "cômodo/varanda"}) onde a pessoa cultiva plantas. Junte todas as fotos numa única leitura do espaço. ` +
+    `Estime a luminosidade, se é interno, a orientação provável pela luz, largura e profundidade aproximadas em metros, o pé-direito, onde estão as janelas, ` +
+    `os melhores pontos para plantas e riscos (ar-condicionado, corrente de ar, sol forte da tarde).\n` +
+    `Para o modelo 3D: a "parede do fundo" é a que aparece de frente na primeira foto (visão geral); "esquerda" e "direita" são as laterais vistas dessa foto; ` +
+    `"frente" é a parede atrás de quem fotografa. Em janelasModelo liste cada janela ou porta de vidro com largura, altura e altura do peitoril; ` +
+    `em objetos liste os móveis grandes (sofá, mesa, bancada, estante) com medidas aproximadas.` +
+    (b.anterior ? `\nAnálise anterior deste mesmo ambiente (refine com as fotos novas, sem perder o que já estava certo): ${JSON.stringify(b.anterior)}` : "") +
+    (b.rumos ? `\nDireção da câmera medida pela bússola em cada foto (graus a partir do norte verdadeiro): ${JSON.stringify(b.rumos)}` : "") +
+    `\nPortuguês do Brasil.`,
 };
+
+const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const conteudo = [];
-  if (corpo.imagem) {
-    const { mediaType, base64 } = separarDataUrl(corpo.imagem);
+  const imagens = Array.isArray(corpo.imagens) && corpo.imagens.length
+    ? corpo.imagens.slice(0, 6)
+    : corpo.imagem ? [{ imagem: corpo.imagem }] : [];
+  imagens.forEach((f, i) => {
+    const { mediaType, base64 } = separarDataUrl(f.imagem);
+    if (imagens.length > 1) conteudo.push({ type: "text", text: `Foto ${i + 1}${f.tipo ? ` (${ROTULO_FOTO[f.tipo] || String(f.tipo).slice(0, 40)})` : ""}:` });
     conteudo.push({ type: "image", source: { type: "base64", media_type: mediaType, data: base64 } });
-  }
+  });
   conteudo.push({ type: "text", text: PROMPTS[tipo](corpo) });
 
   const resp = await client.messages.create({

@@ -36,9 +36,10 @@ JD.ia = {
   },
 
   identificar: (imagem) => JD.ia.chamar("identificar", { imagem }),
-  diagnosticar: (imagem, planta, ambiente) => JD.ia.chamar("diagnostico", { imagem, planta, ambiente }),
+  // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
+  diagnosticar: (fotos, planta, ambiente) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
-  analisarAmbiente: (imagem, tipo) => JD.ia.chamar("ambiente", { imagem, tipo }),
+  analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
 
   async ficha(nomeCientifico, nomePopular) {
     const id = nomeCientifico.toLowerCase();
@@ -63,7 +64,8 @@ JD.ia = {
           regaComo: "Regar quando os 2–3 cm de cima do substrato estiverem secos, até escorrer pelo furo.", umidadeAr: e.umidade,
           temperaturaMinC: e.tMin, temperaturaMaxC: 32, aduboIntervaloDias: e.adubo, aduboTipo: "NPK 10-10-10 diluído ou húmus de minhoca",
           substrato: "Terra vegetal + fibra de coco + perlita", toxicaPets: e.toxica, porteAdulto: "—", crescimento: "médio",
-          cuidadosEspeciais: ["Girar o vaso a cada 15 dias", "Limpar as folhas com pano úmido"], problemasComuns: ["Folhas amarelas: excesso de água", "Pontas secas: ar seco"] };
+          cuidadosEspeciais: ["Girar o vaso a cada 15 dias", "Limpar as folhas com pano úmido"], problemasComuns: ["Folhas amarelas: excesso de água", "Pontas secas: ar seco"],
+          forma: e.forma || "arbusto", corFolhas: "#" + (e.cor || 0x3f9f5a).toString(16).padStart(6, "0"), corFlores: e.corFlor != null ? "#" + e.corFlor.toString(16).padStart(6, "0") : "", alturaTipicaVasoM: 0.6 };
       }
       case "diagnostico":
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
@@ -75,7 +77,9 @@ JD.ia = {
       case "ambiente":
         return { demo: true, tipo: corpo.tipo || "varanda", interno: corpo.tipo !== "varanda" && corpo.tipo !== "quintal", luz: "luz indireta",
           orientacaoProvavel: "N", larguraM: 3, profundidadeM: 2, janelas: ["parede do fundo"], pontosBonsParaPlantas: ["perto da janela, a 1 m do vidro"],
-          riscos: ["sol forte da tarde no verão"], resumo: "Ambiente claro, bom para folhagens de luz indireta." };
+          riscos: ["sol forte da tarde no verão"], resumo: `Ambiente claro, bom para folhagens de luz indireta (${(corpo.imagens || [1]).length} foto(s) analisadas).`,
+          peDireitoM: 2.6, janelasModelo: [{ parede: "fundo", posicao: 0.5, larguraM: 1.5, alturaM: 1.2, peitorilM: 0.9 }],
+          objetos: [{ nome: "sofá", parede: "esquerda", posicao: 0.5, larguraM: 1.8, profundidadeM: 0.8, alturaM: 0.8 }] };
     }
   },
 };
