@@ -67,6 +67,6 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PLANTNET_API_KEY: ${{ secrets.PLANTNET_API_KEY }}
-        run: supabase secrets set --project-ref "$PROJETO" ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" PLANTNET_API_KEY="$PLANTNET_API_KEY"
+        run: supabase secrets set --remote="$PROJETO" --yes ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" PLANTNET_API_KEY="$PLANTNET_API_KEY"
       - name: Publicar a função ia
-        run: supabase functions deploy ia --project-ref "$PROJETO" --no-verify-jwt
+        run: supabase functions deploy ia --remote="$PROJETO" --no-verify-jwt --yes
