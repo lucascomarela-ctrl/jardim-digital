@@ -12,7 +12,8 @@
 ## v0.3 — jardim 3D mais real
 - [ ] Estimar dimensões e posição de janelas a partir de 2–3 fotos do ambiente.
 - [ ] Profundidade por foto (Depth Anything V2) para gerar relevo do ambiente.
-- [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar.
+- [x] GPS e direção da câmera em cada foto, com horas de sol direto pela posição solar (04/12/2026).
+- [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D).
 
 ## v0.4 — conta e compartilhamento
 - [ ] Login (Supabase ou Cloudflare D1) e sincronização entre aparelhos.

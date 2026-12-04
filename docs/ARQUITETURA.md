@@ -17,12 +17,24 @@
 
 | Store | Campos principais |
 |---|---|
-| `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA |
-| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm |
-| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca), data, detalhe |
+| `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA, fotoGeo |
+| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotoGeo |
+| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca), data, detalhe, geo (fotos e diagnósticos) |
 | `adubos` | id, nome, npk, tipo (químico/orgânico), dose, foto |
 | `perfil` | xp, nivel, sequencia, conquistas, local {lat, lon, cidade}, workerUrl |
 | `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes) |
+
+`fotoGeo` / `geo` (opcional, desde 04/12/2026): `{ lat, lon, precisaoM, rumo, rumoMag, declinacao, inclinacao, norteVerdadeiro, fonte: "sensores" | "exif" | "cidade", quando }`.
+`rumo` é para onde a câmera traseira apontava, em graus a partir do norte verdadeiro. Não precisou subir `DB_VERSAO`: são campos novos e opcionais.
+
+## Localização, bússola e sol (`js/sensores.js`, `js/magnetico.js`, `js/sol.js`)
+
+- Ao abrir uma tela com foto (planta nova, diagnóstico, ambiente), o app liga o GPS (`watchPosition`) e a bússola, e desliga ao fechar a tela.
+- Bússola: Android usa `deviceorientationabsolute` e calcula o rumo da câmera traseira pelos ângulos alpha/beta/gamma (fórmula da especificação W3C). iPhone usa `webkitCompassHeading` e exige `DeviceOrientationEvent.requestPermission()` dentro de um toque; se não der, aparece o botão "Ativar bússola".
+- A leitura guardada é a do toque na área da foto (a pessoa aponta para a planta e toca). Foto da galeria (arquivo com mais de 3 min) não usa o sensor de agora: só o GPS e a direção do EXIF, se o arquivo tiver.
+- A bússola mede o norte magnético. `JD.magnetico.declinacao()` usa o modelo WMM2025 (válido até 2029) para converter ao norte verdadeiro; em Vila Velha a diferença é de cerca de 24°.
+- `JD.sol.exposicao(geo)` calcula, pela posição do sol (fórmulas da NOAA, passo de 5 min), as horas de sol direto hoje, em 21/06 e em 21/12 para dois lados: a frente da planta (lado que aparece na foto, virado para a câmera) e o fundo (para onde a câmera aponta). Para ambientes, conta o sol que entra pela janela. Não considera prédios, muros e beirais.
+- No ambiente, o rumo da câmera preenche "Janela voltada para" (vale mais que o palpite da IA). No diagnóstico, as horas de sol vão junto para a IA como `ambiente.solDiretoEstimado`.
 
 ## Motor de rega (`js/rega.js`)
 

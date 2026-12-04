@@ -22,6 +22,8 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Gamificação: XP, níveis, sequência, conquistas | ✅ |
 | Diagnóstico de local e de saúde por foto | ✅ via IA (Supabase) |
 | Leitura do rótulo do adubo por foto (NPK, dose) | ✅ via IA (Supabase) |
+| Localização (GPS) e direção da câmera (bússola) gravadas em cada foto | ✅ |
+| Horas de sol direto pela posição solar (hoje, 21/06 e 21/12) | ✅ (sem obstáculos) |
 | Login e sincronização entre aparelhos | ⏳ roadmap |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
@@ -39,6 +41,9 @@ app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
   js/db.js          armazenamento local (IndexedDB)
   js/especies.js    base de espécies (necessidades de luz, água, adubo)
   js/clima.js       Open-Meteo + geolocalização
+  js/sensores.js    GPS e bússola na hora da foto (e EXIF de fotos da galeria)
+  js/magnetico.js   declinação magnética (WMM2025): norte da bússola → norte verdadeiro
+  js/sol.js         posição do sol e horas de sol direto por direção
   js/rega.js        motor de rega e adubação
   js/ia.js          chamadas ao Worker (identificar, diagnosticar, ler adubo, analisar ambiente)
   js/jardim3d.js    cena 3D (Three.js)

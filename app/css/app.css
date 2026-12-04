@@ -73,3 +73,13 @@ input,select,textarea{width:100%;margin-top:4px;background:var(--bg);border:1px 
 ul.lista{padding-left:18px;margin:6px 0;color:var(--tx2)}
 .aviso{font-size:12.5px;color:var(--faint);margin-top:8px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Direção e luz da foto (GPS + bússola) */
+.geo-vivo{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font-size:13px;color:var(--tx2)}
+.geo-vivo .btn{min-height:44px}
+.rosa{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:1px solid var(--line2);background:var(--card2);font-size:15px;transition:transform .15s}
+.expo{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+.expo th,.expo td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+.expo th:first-child,.expo td:first-child{text-align:left}
+.expo th{color:var(--dim);font-weight:600}
+.expo td:not(:first-child){white-space:nowrap}

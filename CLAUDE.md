@@ -13,6 +13,9 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - Toda chamada de IA tem que funcionar em **modo demo** (sem Worker) devolvendo dado plausível,
   para o app nunca quebrar.
 - Mobile first: testar a 375 px de largura. Alvos de toque ≥ 44 px.
+- Fotos de planta, diagnóstico e ambiente gravam `fotoGeo`/`geo` (GPS, rumo da câmera no norte verdadeiro). A bússola do iPhone só liga
+  com `DeviceOrientationEvent.requestPermission()` dentro de um toque: abrir telas com foto sempre a partir de um clique
+  (`previewFoto` liga os sensores de forma síncrona). Detalhes em `docs/ARQUITETURA.md`. Coeficientes WMM2025 valem até 2029.
 - Ao terminar um ajuste: atualizar a tabela do `README.md` e o `docs/ROADMAP.md`, e anotar no
   `docs/CHANGELOG.md` (data, o que mudou).
 
