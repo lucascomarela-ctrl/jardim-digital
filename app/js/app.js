@@ -152,7 +152,8 @@ JD.app = {
 
   campoFoto(id, texto) {
     return `<div class="foto-alvo" id="${id}-alvo"><span>${texto}</span>
-      <input type="file" accept="image/*" capture="environment" id="${id}"></div>`;
+      <input type="file" accept="image/*" capture="environment" id="${id}"></div>
+      <div class="geo-vivo" id="${id}-geo"></div>`;
   },
 
   async lerFoto(id) {
@@ -160,12 +161,67 @@ JD.app = {
     return f ? JD.ia.reduzirImagem(f) : null;
   },
 
-  previewFoto(id, aoEscolher) {
+  // Foto + localização + direção da câmera. aoEscolher(img, geo): geo pode ser null.
+  previewFoto(id, aoEscolher, comGeo = true) {
+    if (!comGeo) {
+      this.$("#" + id).addEventListener("change", async () => { const img = await this.lerFoto(id); this.$(`#${id}-alvo`).innerHTML = `<img src="${img}" alt="">`; aoEscolher && aoEscolher(img, null); });
+      return;
+    }
+    const S = JD.sensores, local = this.perfil.local;
+    let noToque = null, pronto = false;
+    const mostrar = () => {
+      const el = this.$(`#${id}-geo`);
+      if (!el || pronto) return;
+      const g = S.leitura(local);
+      const partes = [];
+      if (g?.rumo != null) partes.push(`<span class="rosa" style="transform:rotate(${g.rumo}deg)">⬆️</span> Câmera para <b>${JD.sol.ponto8(g.rumo)}</b> (${g.rumo}°)`);
+      else if (S.permissao === "pedir") partes.push(`<button class="btn mini sec" id="${id}-bus">🧭 Ativar bússola</button>`);
+      else if (S.permissao === "negada") partes.push("🧭 Bússola sem permissão. Libere os sensores de movimento nas permissões do site (no iPhone: Ajustes › Apps › Safari › Movimento e orientação)");
+      else if (S.permissao === "sem-sensor") partes.push("🧭 Sem bússola neste aparelho");
+      else partes.push("🧭 Lendo a bússola…");
+      partes.push(g?.lat != null ? (g.fonte === "cidade" ? "📍 local aproximado (cidade)" : `📍 GPS ±${g.precisaoM} m`) : "📍 buscando GPS…");
+      el.innerHTML = partes.join(" · ") + (g?.rumo != null ? `<br><small class="sub">Aponte o celular para a planta e toque na área da foto.</small>` : "");
+      const b = this.$(`#${id}-bus`);
+      if (b) b.onclick = () => S.iniciar().then(mostrar);
+    };
+    S.aoMudar(() => { clearTimeout(this._geoT); this._geoT = setTimeout(mostrar, 150); });
+    S.iniciar().then(mostrar); // dentro do toque que abriu a tela (exigência do iPhone)
+    this.$("#modal").addEventListener("close", () => S.parar(), { once: true });
+    mostrar();
+    this.$("#" + id).addEventListener("click", () => { noToque = S.leitura(local); });
     this.$("#" + id).addEventListener("change", async () => {
+      const arquivo = this.$("#" + id).files[0];
       const img = await this.lerFoto(id);
+      const geo = await S.daFoto(arquivo, noToque, local);
+      pronto = true;
       this.$(`#${id}-alvo`).innerHTML = `<img src="${img}" alt="">`;
-      aoEscolher && aoEscolher(img);
+      const el = this.$(`#${id}-geo`);
+      if (el) el.innerHTML = geo ? this.textoGeo(geo) : "Foto sem localização nem direção.";
+      aoEscolher && aoEscolher(img, geo);
     });
+  },
+
+  // Texto curto: "🧭 câmera para NE (47°) · 📍 GPS ±8 m"
+  textoGeo(g) {
+    if (!g) return "";
+    const p = [];
+    if (g.rumo != null) p.push(`🧭 câmera para <b>${JD.sol.ponto8(g.rumo)}</b> (${g.rumo}°${g.norteVerdadeiro === false ? ", norte magnético" : ""})`);
+    if (g.lat != null) p.push(g.fonte === "cidade" ? "📍 local da cidade" : `📍 ${g.fonte === "exif" ? "GPS da foto" : "GPS"}${g.precisaoM ? " ±" + g.precisaoM + " m" : ""}`);
+    return p.join(" · ");
+  },
+
+  // Tabela de horas de sol direto. modo "planta": face fotografada × lado oposto; "ambiente": sol pela janela.
+  blocoExposicao(g, modo = "planta") {
+    const e = JD.sol.exposicao(g);
+    if (!e) return g ? `<p class="sub">${this.textoGeo(g)}</p>` : "";
+    const h = (x) => x.toFixed(1).replace(".", ",") + " h", nome = (r) => JD.sol.nomePonto[JD.sol.ponto8(r)].toLowerCase();
+    const linha = (rot, x) => `<tr><td>${rot}</td><td>${h(x.hoje)}</td><td>${h(x.junho)}</td><td>${h(x.dezembro)}</td></tr>`;
+    const mapa = `https://www.openstreetmap.org/?mlat=${g.lat}&mlon=${g.lon}#map=19/${g.lat}/${g.lon}`;
+    return `<p class="sub">${this.textoGeo(g)} · <a href="${mapa}" target="_blank" rel="noopener" style="color:var(--acc-tx)">ver no mapa</a></p>
+      <table class="expo"><tr><th>Sol direto possível</th><th>hoje</th><th>21/jun</th><th>21/dez</th></tr>
+      ${modo === "ambiente" ? linha(`Pela janela (${nome(e.ladoOposto.rumo)})`, e.ladoOposto)
+        : linha(`Frente da planta (${nome(e.faceFotografada.rumo)})`, e.faceFotografada) + linha(`Fundo da planta (${nome(e.ladoOposto.rumo)})`, e.ladoOposto)}</table>
+      <p class="aviso">Pela posição do sol neste local, sem contar prédios, muros, árvores e beirais. ${modo === "ambiente" ? "Vale se a foto foi tirada de dentro, apontando para a janela." : "Frente = lado que aparece na foto."}</p>`;
   },
 
   opcoesAmbientes(sel) {
@@ -173,7 +229,7 @@ JD.app = {
   },
 
   modalNovaPlanta() {
-    let foto = null, ficha = null;
+    let foto = null, ficha = null, fotoGeo = null;
     this.modal(`
       <h2>Nova planta</h2>
       ${this.campoFoto("np-foto", "📷 Toque para fotografar a planta<br><small>folha ou flor bem visível</small>")}
@@ -187,8 +243,8 @@ JD.app = {
       <label><input type="checkbox" id="np-dren" checked style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
-    this.previewFoto("np-foto", async (img) => {
-      foto = img;
+    this.previewFoto("np-foto", async (img, geo) => {
+      foto = img; fotoGeo = geo;
       const alvo = this.$("#np-id"); alvo.textContent = "🔎 Identificando…";
       try {
         const r = await JD.ia.identificar(img);
@@ -204,12 +260,12 @@ JD.app = {
     this.$("#np-ok").onclick = async () => {
       const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
       const p = {
-        id: JD.util.id(), apelido: this.$("#np-nome").value || "Minha planta", especieId, ficha, foto,
+        id: JD.util.id(), apelido: this.$("#np-nome").value || "Minha planta", especieId, ficha, foto, fotoGeo,
         ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
         vaso: { diametroCm: +this.$("#np-diam").value || 20, material: this.$("#np-mat").value, drenagem: this.$("#np-dren").checked },
       };
       await JD.db.salvar("plantas", p);
-      if (foto) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: foto });
+      if (foto) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: foto, geo: fotoGeo });
       await JD.game.ganhar("planta", this.perfil);
       this.fechar(); await this.recarregar(); this.ir("plantas");
     };
@@ -252,10 +308,13 @@ JD.app = {
         ${(f.problemasComuns || []).map((x) => `<li>🔎 ${u.esc(x)}</li>`).join("")}
       </ul>` : `<p class="sub">Ficha indisponível offline.</p>`}
 
+      <h3 style="margin-top:16px">☀️ Luz e direção da foto</h3>
+      ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Esta foto não tem localização nem direção. Faça um 🩺 Diagnóstico por foto apontando o celular para a planta para registrar.</p>`}
+
       <label>Ambiente<select id="pl-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
 
       <h3 style="margin-top:16px">Histórico</h3>
-      ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} — ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
+      ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} · ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}${e.geo?.rumo != null ? ` · 🧭 ${JD.sol.ponto8(e.geo.rumo)} ${e.geo.rumo}°` : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
 
       <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
@@ -286,14 +345,17 @@ JD.app = {
       <div id="dg-res"></div>
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button></div>
     `);
-    this.previewFoto("dg-foto", async (img) => {
+    this.previewFoto("dg-foto", async (img, geo) => {
       const res = this.$("#dg-res"); res.innerHTML = '<p class="sub">🔎 Analisando…</p>';
       try {
         const esp = this.especieDa(p);
-        const d = await JD.ia.diagnosticar(img, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : null);
-        p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje() }; p.foto = img;
+        const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
+        const expo = JD.sol.exposicao(geo);
+        if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
+        const d = await JD.ia.diagnosticar(img, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null);
+        p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje() }; p.foto = img; if (geo) p.fotoGeo = geo;
         await JD.db.salvar("plantas", this.limpa(p));
-        await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "diagnostico", data: JD.util.hoje(), detalhe: d.resumo });
+        await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "diagnostico", data: JD.util.hoje(), detalhe: d.resumo, geo });
         await JD.game.ganhar("diagnostico", this.perfil);
         await this.recarregar();
         const u = JD.util;
@@ -302,7 +364,7 @@ JD.app = {
           <b>Sinais</b><ul class="lista">${d.sinais.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
           <b>Causas prováveis</b><ul class="lista">${d.causasProvaveis.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
           <b>O que fazer</b><ul class="lista">${d.acoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-          <p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p></div>`;
+          <p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p></div>${geo ? `<div class="card"><h3>☀️ Luz e direção</h3>${this.blocoExposicao(geo)}</div>` : ""}`;
       } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; }
     });
   },
@@ -347,6 +409,7 @@ JD.app = {
       <h2>${id ? "Editar" : "Novo"} ambiente</h2>
       ${this.campoFoto("am-foto", a.foto ? `<img src="${a.foto}" alt="">` : "📷 Fotografe o ambiente inteiro<br><small>de preferência mostrando a janela</small>")}
       <div id="am-ia" class="sub" style="margin-top:8px"></div>
+      <div id="am-expo">${a.fotoGeo ? this.blocoExposicao(a.fotoGeo, "ambiente") : ""}</div>
       <label>Nome<input id="am-nome" value="${JD.util.esc(a.nome)}" placeholder="ex.: Varanda gourmet"></label>
       <div class="grade2">
         <label>Tipo<select id="am-tipo">${sel(a.tipo, [["sala", "Sala"], ["quarto", "Quarto"], ["cozinha", "Cozinha"], ["banheiro", "Banheiro"], ["escritorio", "Escritório"], ["varanda", "Varanda"], ["quintal", "Quintal/jardim"]])}</select></label>
@@ -361,15 +424,23 @@ JD.app = {
       <div class="acoes">${id ? `<button class="btn sec" onclick="JD.app.apagarAmbiente('${id}')">🗑️</button>` : ""}
         <button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="am-ok">Salvar</button></div>
     `);
-    this.previewFoto("am-foto", async (img) => {
-      a.foto = img; const info = this.$("#am-ia"); info.textContent = "🔎 Analisando o ambiente…";
+    // Foto apontando para a janela: o rumo da câmera é a orientação da janela (mais confiável que o palpite da IA)
+    const usarRumo = (geo) => {
+      if (geo?.rumo == null) return false;
+      this.$("#am-ori").value = JD.sol.ponto4(geo.rumo); return true;
+    };
+    this.previewFoto("am-foto", async (img, geo) => {
+      a.foto = img; a.fotoGeo = geo || null; usarRumo(geo);
+      this.$("#am-expo").innerHTML = geo ? this.blocoExposicao(geo, "ambiente") : "";
+      const info = this.$("#am-ia"); info.textContent = "🔎 Analisando o ambiente…";
       try {
         const r = await JD.ia.analisarAmbiente(img, this.$("#am-tipo").value);
         a.analiseIA = r;
         this.$("#am-luz").value = r.luz; this.$("#am-int").value = String(r.interno);
         if (r.orientacaoProvavel !== "indefinida") this.$("#am-ori").value = r.orientacaoProvavel;
+        const pelaBussola = usarRumo(geo);
         if (r.larguraM) this.$("#am-l").value = r.larguraM; if (r.profundidadeM) this.$("#am-p").value = r.profundidadeM;
-        info.innerHTML = `${JD.util.esc(r.resumo)}${r.demo ? " (demo)" : ""}<br>✅ ${r.pontosBonsParaPlantas.map(JD.util.esc).join("; ")}<br>⚠️ ${r.riscos.map(JD.util.esc).join("; ")}`;
+        info.innerHTML = `${JD.util.esc(r.resumo)}${r.demo ? " (demo)" : ""}${pelaBussola ? `<br>🧭 Janela marcada como ${JD.sol.nomePonto[JD.sol.ponto4(geo.rumo)]} pela bússola` : ""}<br>✅ ${r.pontosBonsParaPlantas.map(JD.util.esc).join("; ")}<br>⚠️ ${r.riscos.map(JD.util.esc).join("; ")}`;
       } catch (e) { info.textContent = "Falha na análise: " + e.message; }
     });
     this.$("#am-ok").onclick = async () => {
@@ -459,7 +530,7 @@ JD.app = {
         res.innerHTML = `<div class="card"><b>${JD.util.esc(a.nome)}</b> — NPK ${JD.util.esc(a.npk)}<br><span class="sub">${JD.util.esc(a.doseRecomendada)} · ${JD.util.esc(a.frequencia)}</span><br>✅ Salvo${a.demo ? " (demo)" : ""}</div>`;
         this.tela_perfil();
       } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; }
-    });
+    }, false);
   },
 
   async apagarAdubo(id) { await JD.db.apagar("adubos", id); await this.recarregar(); this.tela_perfil(); },
