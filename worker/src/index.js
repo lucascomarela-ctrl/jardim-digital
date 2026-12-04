@@ -11,14 +11,31 @@ import Anthropic from "@anthropic-ai/sdk";
 
 const MODELO = "claude-haiku-5-5"; // o mais barato com visão — ver docs/IA-E-CUSTOS.md
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
-};
+// Só o app publicado (e o teste em localhost) pode chamar o Worker, para outro site não gastar
+// a cota de IA. A lista pode ser trocada pela variável ORIGENS_PERMITIDAS (separada por vírgula).
+const ORIGENS_PADRAO = ["https://lucascomarela-ctrl.github.io"];
+const ehLocalhost = (o) => /^http:\/\/localhost(:\d+)?$/.test(o);
 
-const json = (dado, status = 200) =>
-  new Response(JSON.stringify(dado), { status, headers: { "Content-Type": "application/json", ...CORS } });
+function origemPermitida(request, env) {
+  const origem = request.headers.get("Origin") || "";
+  const lista = env.ORIGENS_PERMITIDAS
+    ? env.ORIGENS_PERMITIDAS.split(",").map((s) => s.trim())
+    : ORIGENS_PADRAO;
+  return lista.includes(origem) || ehLocalhost(origem) ? origem : "";
+}
+
+const cabecalhosCors = (origem) =>
+  origem
+    ? {
+        "Access-Control-Allow-Origin": origem,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        Vary: "Origin",
+      }
+    : {};
+
+const json = (dado, status = 200, cors = {}) =>
+  new Response(JSON.stringify(dado), { status, headers: { "Content-Type": "application/json", ...cors } });
 
 function separarDataUrl(dataUrl) {
   const m = /^data:(image\/[a-z+]+);base64,(.+)$/.exec(dataUrl || "");
@@ -129,20 +146,25 @@ async function identificarPlantNet(env, corpo) {
 
 export default {
   async fetch(request, env) {
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     const rota = new URL(request.url).pathname.replace(/^\/+/, "");
+    // Rota de saúde aberta, para conferir no navegador se o Worker está no ar.
     if (request.method === "GET" && rota === "") return json({ ok: true, app: "Jardim Digital", modelo: MODELO });
-    if (request.method !== "POST") return json({ erro: "use POST" }, 405);
+
+    const origem = origemPermitida(request, env);
+    if (!origem) return json({ erro: "origem não permitida" }, 403);
+    const cors = cabecalhosCors(origem);
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (request.method !== "POST") return json({ erro: "use POST" }, 405, cors);
 
     try {
       const corpo = await request.json();
-      if (rota === "identificar") return json(await identificarPlantNet(env, corpo));
-      if (rota in ESQUEMAS) return json(await perguntarClaude(env, rota, corpo));
-      return json({ erro: "rota desconhecida" }, 404);
+      if (rota === "identificar") return json(await identificarPlantNet(env, corpo), 200, cors);
+      if (rota in ESQUEMAS) return json(await perguntarClaude(env, rota, corpo), 200, cors);
+      return json({ erro: "rota desconhecida" }, 404, cors);
     } catch (e) {
-      if (e instanceof Anthropic.RateLimitError) return json({ erro: "limite de uso da IA, tente em instantes" }, 429);
-      if (e instanceof Anthropic.APIError) return json({ erro: `IA: ${e.message}` }, 502);
-      return json({ erro: String(e.message || e) }, 400);
+      if (e instanceof Anthropic.RateLimitError) return json({ erro: "limite de uso da IA, tente em instantes" }, 429, cors);
+      if (e instanceof Anthropic.APIError) return json({ erro: `IA: ${e.message}` }, 502, cors);
+      return json({ erro: String(e.message || e) }, 400, cors);
     }
   },
 };

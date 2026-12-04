@@ -18,7 +18,7 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 
 ## Restrições da máquina do Lucas
 - **Nunca PowerShell nem Python.** Usar Git Bash (Perl incluso), o navegador, ou GitHub Actions.
-- Para testar o app: `perl tools/servir.pl 8765 app` em segundo plano (ou `preview_start` com o nome `jardim-digital` do `.claude/launch.json`) e abrir http://localhost:8765 no navegador do painel. Use `localhost`, não 127.0.0.1 (o proxy da empresa bloqueia). Não deixar dados de teste no IndexedDB.
+- Para testar o app: `perl tools/servir.pl 8765 app` em segundo plano (ou `preview_start` com o nome `jardim-digital` do `.claude/launch.json`, que fica só na máquina do Lucas e não vai para o repositório) e abrir http://localhost:8765 no navegador do painel. Use `localhost`, não 127.0.0.1 (o proxy da empresa bloqueia). Não deixar dados de teste no IndexedDB.
 
 ## IA — regra de custo
 - Espécie: Pl@ntNet primeiro (grátis). Claude Haiku 5.5 só para ficha, diagnóstico, adubo e ambiente.
