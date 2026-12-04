@@ -28,6 +28,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Várias fotos por ambiente: IA refina medidas, janelas e móveis do modelo 3D | ✅ |
 | Miniatura 3D no formato da espécie (folhas largas, espada, pendente, roseta, palmeira…) | ✅ |
 | Rega, adubo e poda ficam pendentes até a pessoa registrar | ✅ |
+| Sem zoom do iPhone ao tocar nos campos de texto | ✅ |
 | Login e sincronização entre aparelhos | ⏳ roadmap |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
