@@ -29,8 +29,8 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 
 1. **Só olhar:** abra `app/index.html` no Chrome/Edge (modo demo). Para testar como site: `perl tools/servir.pl 8765 app` no Git Bash e abra http://localhost:8765.
 2. **Publicado:** ao subir para o GitHub, o workflow `.github/workflows/deploy.yml` publica o app no
-   GitHub Pages e (se houver os segredos) o Worker de IA na Cloudflare.
-3. **Ligar a IA:** em ⚙️ Ajustes no app, cole a URL do Worker. Veja [docs/IA-E-CUSTOS.md](docs/IA-E-CUSTOS.md).
+   GitHub Pages e (se houver os segredos) o servidor de IA no Supabase (ou o Worker na Cloudflare).
+3. **Ligar a IA:** siga [docs/LIGAR-IA.md](docs/LIGAR-IA.md) e cole a URL do servidor em ⚙️ Ajustes.
 
 ## Estrutura
 
@@ -44,7 +44,8 @@ app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
   js/jardim3d.js    cena 3D (Three.js)
   js/gamificacao.js XP, níveis, conquistas
   js/app.js         telas e navegação
-worker/         Cloudflare Worker: guarda as chaves e conversa com Pl@ntNet e Claude
+supabase/       Edge Function "ia" (servidor principal) e o núcleo compartilhado em functions/_shared
+worker/         mesmo servidor como Cloudflare Worker (alternativa)
 docs/           arquitetura, custos de IA, roadmap
 ```
 
@@ -55,4 +56,4 @@ docs/           arquitetura, custos de IA, roadmap
 - **Endereço ↔ coordenada:** geocoding do Open-Meteo e [Nominatim/OpenStreetMap](https://nominatim.org).
 - **Identificação de espécie:** [Pl@ntNet API](https://my.plantnet.org) — 500 identificações/dia grátis.
 - **Ficha técnica, diagnóstico, leitura de adubo e de ambiente:** Claude Haiku 5.5 (visão), ~US$ 0,0003 por foto.
-- **Hospedagem:** GitHub Pages (app) + Cloudflare Workers (100 mil req/dia grátis).
+- **Hospedagem:** GitHub Pages (app) + Supabase Edge Functions (plano grátis; Cloudflare Workers como alternativa).

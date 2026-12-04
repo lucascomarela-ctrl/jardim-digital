@@ -32,7 +32,7 @@ o Haiku fica só com o que exige raciocínio sobre a foto, por frações de cent
 do Claude que já evolui o código.
 
 ## Onde ficam as chaves
-Passo a passo completo em `LIGAR-IA.md`.
+Passo a passo completo em `LIGAR-IA.md` (Supabase como caminho principal).
 No Worker (Cloudflare → Settings → Variables, como *secret*):
 - `ANTHROPIC_API_KEY` — console.anthropic.com
 - `PLANTNET_API_KEY` — my.plantnet.org (conta gratuita)

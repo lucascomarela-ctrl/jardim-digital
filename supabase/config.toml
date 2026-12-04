@@ -1,0 +1,3 @@
+# O app chama a função sem login (por enquanto); a proteção é a lista de origens no núcleo.
+[functions.ia]
+verify_jwt = false

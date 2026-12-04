@@ -1,0 +1,177 @@
+// Jardim Digital — núcleo do servidor de IA (usado pelo Supabase e pela Cloudflare)
+// Guarda as chaves e expõe 5 rotas JSON para o app:
+//   POST /identificar  { imagem }                       → espécie (Pl@ntNet, grátis)
+//   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
+//   POST /diagnostico  { imagem, planta, ambiente }     → saúde + local adequado
+//   POST /adubo        { imagem }                       → leitura do rótulo do adubo
+//   POST /ambiente     { imagem, tipo }                 → luz, orientação, dimensões, pontos
+// "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px).
+
+// O SDK da Anthropic é injetado por quem usa o núcleo (npm: no Supabase, pacote na Cloudflare).
+let Anthropic;
+
+const MODELO = "claude-haiku-5-5"; // o mais barato com visão — ver docs/IA-E-CUSTOS.md
+
+// Só o app publicado (e o teste em localhost) pode chamar o Worker, para outro site não gastar
+// a cota de IA. A lista pode ser trocada pela variável ORIGENS_PERMITIDAS (separada por vírgula).
+const ORIGENS_PADRAO = ["https://lucascomarela-ctrl.github.io"];
+const ehLocalhost = (o) => /^http:\/\/localhost(:\d+)?$/.test(o);
+
+function origemPermitida(request, env) {
+  const origem = request.headers.get("Origin") || "";
+  const lista = env.ORIGENS_PERMITIDAS
+    ? env.ORIGENS_PERMITIDAS.split(",").map((s) => s.trim())
+    : ORIGENS_PADRAO;
+  return lista.includes(origem) || ehLocalhost(origem) ? origem : "";
+}
+
+const cabecalhosCors = (origem) =>
+  origem
+    ? {
+        "Access-Control-Allow-Origin": origem,
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type",
+        Vary: "Origin",
+      }
+    : {};
+
+const json = (dado, status = 200, cors = {}) =>
+  new Response(JSON.stringify(dado), { status, headers: { "Content-Type": "application/json", ...cors } });
+
+function separarDataUrl(dataUrl) {
+  const m = /^data:(image\/[a-z+]+);base64,(.+)$/.exec(dataUrl || "");
+  if (!m) throw new Error("imagem inválida (esperado data URL base64)");
+  return { mediaType: m[1], base64: m[2] };
+}
+
+// ---------- Esquemas de saída (structured outputs) ----------
+const S = (props) => ({ type: "object", properties: props, required: Object.keys(props), additionalProperties: false });
+const str = { type: "string" };
+const num = { type: "number" };
+const lista = { type: "array", items: str };
+
+const ESQUEMAS = {
+  ficha: S({
+    nomePopular: str, nomeCientifico: str, familia: str,
+    luz: { type: "string", enum: ["sombra", "meia-sombra", "luz indireta", "sol pleno"] },
+    regaIntervaloDias: num, regaComo: str, umidadeAr: str,
+    temperaturaMinC: num, temperaturaMaxC: num,
+    aduboIntervaloDias: num, aduboTipo: str, substrato: str,
+    toxicaPets: { type: "boolean" }, porteAdulto: str, crescimento: str,
+    cuidadosEspeciais: lista, problemasComuns: lista,
+  }),
+  diagnostico: S({
+    saude: { type: "number", description: "0 a 100" },
+    resumo: str,
+    sinais: lista,
+    causasProvaveis: lista,
+    acoes: lista,
+    localAdequado: { type: "boolean" },
+    localComentario: str,
+    urgencia: { type: "string", enum: ["nenhuma", "baixa", "media", "alta"] },
+  }),
+  adubo: S({
+    nome: str, marca: str, npk: str,
+    tipo: { type: "string", enum: ["mineral", "organico", "organomineral", "foliar", "desconhecido"] },
+    doseRecomendada: str, frequencia: str, indicadoPara: lista, cuidados: lista,
+  }),
+  ambiente: S({
+    tipo: str, interno: { type: "boolean" },
+    luz: { type: "string", enum: ["sombra", "meia-sombra", "luz indireta", "sol pleno"] },
+    orientacaoProvavel: { type: "string", enum: ["N", "S", "L", "O", "indefinida"] },
+    larguraM: num, profundidadeM: num,
+    janelas: lista, pontosBonsParaPlantas: lista, riscos: lista, resumo: str,
+  }),
+};
+
+const PROMPTS = {
+  ficha: (b) =>
+    `Você é agrônomo especialista em plantas ornamentais e de vaso no Brasil. Monte a ficha técnica da espécie "${b.nomeCientifico}"` +
+    (b.nomePopular ? ` (conhecida como ${b.nomePopular})` : "") +
+    ` para cultivo doméstico. Intervalos em dias para clima ameno; textos curtos, em português do Brasil.`,
+  diagnostico: (b) =>
+    `Você é agrônomo. Avalie a saúde desta planta pela foto.\nPlanta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
+    `Diga se o local é adequado para a espécie (luz, vento, sol direto). Ações práticas e curtas, em português do Brasil.`,
+  adubo: () =>
+    `Leia o rótulo/embalagem deste fertilizante. Extraia nome, marca, NPK (formato N-P-K), tipo, dose e frequência recomendadas. ` +
+    `Se não estiver legível, use "desconhecido". Português do Brasil.`,
+  ambiente: (b) =>
+    `Esta é a foto de um ambiente (${b.tipo || "cômodo/varanda"}) onde a pessoa cultiva plantas. Estime a luminosidade, se é interno, ` +
+    `a orientação provável pela luz, largura e profundidade aproximadas em metros, onde estão as janelas, os melhores pontos para plantas e riscos ` +
+    `(ar-condicionado, corrente de ar, sol forte da tarde). Português do Brasil.`,
+};
+
+async function perguntarClaude(env, tipo, corpo) {
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const conteudo = [];
+  if (corpo.imagem) {
+    const { mediaType, base64 } = separarDataUrl(corpo.imagem);
+    conteudo.push({ type: "image", source: { type: "base64", media_type: mediaType, data: base64 } });
+  }
+  conteudo.push({ type: "text", text: PROMPTS[tipo](corpo) });
+
+  const resp = await client.messages.create({
+    model: MODELO,
+    max_tokens: 4000,
+    output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMAS[tipo] } },
+    messages: [{ role: "user", content: conteudo }],
+  });
+
+  if (resp.stop_reason === "refusal") throw new Error("a IA recusou a análise desta imagem");
+  if (resp.stop_reason === "max_tokens") throw new Error("resposta da IA cortada (max_tokens)");
+  const texto = resp.content.find((b) => b.type === "text")?.text;
+  return { ...JSON.parse(texto), _uso: resp.usage };
+}
+
+async function identificarPlantNet(env, corpo) {
+  const { mediaType, base64 } = separarDataUrl(corpo.imagem);
+  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const form = new FormData();
+  form.append("images", new Blob([bytes], { type: mediaType }), "planta.jpg");
+  form.append("organs", corpo.orgao || "auto");
+  const url = `https://my-api.plantnet.org/v2/identify/all?lang=pt&nb-results=3&api-key=${env.PLANTNET_API_KEY}`;
+  const r = await fetch(url, { method: "POST", body: form });
+  if (r.status === 404) return { candidatos: [] }; // nenhuma espécie reconhecida
+  if (!r.ok) throw new Error(`Pl@ntNet respondeu ${r.status}`);
+  const d = await r.json();
+  return {
+    candidatos: (d.results || []).map((x) => ({
+      nomeCientifico: x.species?.scientificNameWithoutAuthor,
+      nomesPopulares: x.species?.commonNames || [],
+      familia: x.species?.family?.scientificNameWithoutAuthor,
+      confianca: Math.round((x.score || 0) * 100),
+    })),
+    restantesHoje: d.remainingIdentificationRequests,
+  };
+}
+
+export function criarTratador(sdkAnthropic) {
+  Anthropic = sdkAnthropic;
+  return tratar;
+}
+
+async function tratar(request, env) {
+  {
+    // Na Cloudflare o caminho é /rota; no Supabase é /ia/rota (ou /functions/v1/ia/rota).
+    const rota = new URL(request.url).pathname.replace(/^\/+/, "").replace(/^(functions\/v1\/)?ia(\/|$)/, "");
+    // Rota de saúde aberta, para conferir no navegador se o servidor está no ar.
+    if (request.method === "GET" && rota === "") return json({ ok: true, app: "Jardim Digital", modelo: MODELO });
+
+    const origem = origemPermitida(request, env);
+    if (!origem) return json({ erro: "origem não permitida" }, 403);
+    const cors = cabecalhosCors(origem);
+    if (request.method === "OPTIONS") return new Response(null, { headers: cors });
+    if (request.method !== "POST") return json({ erro: "use POST" }, 405, cors);
+
+    try {
+      const corpo = await request.json();
+      if (rota === "identificar") return json(await identificarPlantNet(env, corpo), 200, cors);
+      if (rota in ESQUEMAS) return json(await perguntarClaude(env, rota, corpo), 200, cors);
+      return json({ erro: "rota desconhecida" }, 404, cors);
+    } catch (e) {
+      if (e instanceof Anthropic.RateLimitError) return json({ erro: "limite de uso da IA, tente em instantes" }, 429, cors);
+      if (e instanceof Anthropic.APIError) return json({ erro: `IA: ${e.message}` }, 502, cors);
+      return json({ erro: String(e.message || e) }, 400, cors);
+    }
+  }
+}

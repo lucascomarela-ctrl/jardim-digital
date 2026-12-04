@@ -1,6 +1,8 @@
 # Changelog
 
 ## 04/12/2026
+- Servidor de IA também como Edge Function do Supabase (`supabase/functions/ia`), caminho principal; a lógica ficou num núcleo único usado também pelo Worker da Cloudflare.
+- Workflow ganhou o job "Servidor de IA no Supabase" (variável `PUBLICAR_SUPABASE` = `sim`).
 - Worker aceita chamadas só do app publicado e de localhost (antes aceitava qualquer site).
 - Novo guia `docs/LIGAR-IA.md` com o passo a passo para cadastrar as chaves.
 - `.claude/launch.json` saiu do repositório (tinha caminho da máquina local).

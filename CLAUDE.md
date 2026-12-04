@@ -32,7 +32,9 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   O workflow `.github/workflows/deploy.yml` publica a pasta `app/` a cada push no `main`.
 - O repositório foi publicado pela nuvem a partir de um zip do projeto, sem o histórico git local.
   A pasta local `Documentos\Jardim Digital` deve passar a usar este remoto (`git remote add origin ...`).
-- Worker de IA: o job só roda quando a variável do repositório `PUBLICAR_WORKER` = `sim` e os
-  secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `ANTHROPIC_API_KEY` e `PLANTNET_API_KEY`
-  estiverem cadastrados (o Lucas cadastra; nunca colocar chave no código).
+- Servidor de IA: lógica única em `supabase/functions/_shared/nucleo.js`. Caminho principal é a Edge Function
+  `supabase/functions/ia` (job roda com a variável `PUBLICAR_SUPABASE` = `sim`, secret `SUPABASE_ACCESS_TOKEN` e
+  variável `SUPABASE_PROJECT_REF`). O Worker da Cloudflare (`worker/`) é alternativa (`PUBLICAR_WORKER` = `sim`).
+  As chaves `ANTHROPIC_API_KEY` e `PLANTNET_API_KEY` são secrets do repositório (o Lucas cadastra; nunca no código).
+  Passo a passo em `docs/LIGAR-IA.md`.
 - Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real, login.

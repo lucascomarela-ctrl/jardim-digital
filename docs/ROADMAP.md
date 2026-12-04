@@ -4,7 +4,7 @@
 - PWA, IndexedDB, plantas, ambientes, mapa 3D, clima, motor de rega, agenda, gamificação, Worker de IA.
 
 ## v0.2 — IA de verdade no dia a dia
-- [ ] Publicar o Worker e cadastrar as chaves (Pl@ntNet + Anthropic).
+- [ ] Publicar o servidor de IA no Supabase e cadastrar as chaves (Pl@ntNet + Anthropic). Código pronto, falta cadastrar.
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução).
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.

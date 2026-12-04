@@ -1,21 +1,23 @@
 # Como ligar a IA real
 
-O app funciona em modo demo até existir um Worker publicado na Cloudflare com as chaves.
-As chaves ficam só nos *secrets* do GitHub e da Cloudflare, nunca no código.
-São 4 secrets e 1 variável. Tudo pode ser feito pelo navegador do celular ou do computador.
+O app funciona em modo demo até existir um servidor de IA publicado com as chaves.
+As chaves ficam só nos *secrets* do GitHub, nunca no código. O caminho principal é o **Supabase**
+(a mesma conta vai servir para o login no futuro). A Cloudflare continua como alternativa no fim.
 
-## 1. Cloudflare (onde o Worker roda, plano grátis)
-1. Crie a conta em https://dash.cloudflare.com/sign-up (se ainda não tiver).
-2. No menu, abra **Workers e Pages**. Na primeira vez a Cloudflare pede para escolher um
-   subdomínio `workers.dev`: anote, ele faz parte do endereço do Worker.
-3. **Account ID:** na página inicial da conta (ou em Workers e Pages), no painel da direita,
-   copie o **Account ID**.
-4. **API token:** clique no ícone do perfil, **My Profile > API Tokens > Create Token**,
-   escolha o modelo **Edit Cloudflare Workers**, avance e clique em **Create Token**.
-   Copie o token (ele só aparece uma vez).
+## 1. Supabase (onde o servidor de IA roda, plano grátis)
+1. Entre em https://supabase.com/dashboard (pode usar "Continue with GitHub").
+2. **New project**: nome `jardim-digital`, região **South America (São Paulo)**, gere uma senha
+   do banco e guarde (não vamos usar agora).
+3. **Project ref:** é o código no endereço do projeto (`supabase.com/dashboard/project/XXXXXXXX`).
+   Ele não é segredo.
+4. **Access token:** ícone do perfil > **Account preferences > Access Tokens > Generate new token**.
+   Copie (ele só aparece uma vez).
+
+> Atenção: no plano grátis o projeto é pausado após 7 dias sem uso. Basta abrir o painel e
+> clicar em *Restore* para voltar.
 
 ## 2. Anthropic (Claude Haiku 5.5: ficha, diagnóstico, adubo e ambiente)
-1. Entre em https://platform.claude.com (o antigo console.anthropic.com redireciona para lá) e crie uma chave em **API Keys > Create Key**.
+1. Entre em https://platform.claude.com e crie uma chave em **API Keys > Create Key**.
 2. Em **Billing**, coloque um crédito pequeno (US$ 5 rende muitas fotos, ver `IA-E-CUSTOS.md`).
 3. Recomendado: em **Limits**, defina um limite de gasto mensal.
 
@@ -24,14 +26,13 @@ São 4 secrets e 1 variável. Tudo pode ser feito pelo navegador do celular ou d
 2. Copie a **API key**.
 
 ## 4. Cadastrar no GitHub
-No repositório, **Settings > Secrets and variables > Actions**:
+Em https://github.com/lucascomarela-ctrl/jardim-digital/settings/secrets/actions
 
-Aba **Secrets**, botão **New repository secret**, um para cada:
+Aba **Secrets**, botão **New repository secret**:
 
 | Nome | Valor |
 |---|---|
-| `CLOUDFLARE_API_TOKEN` | token do passo 1.4 |
-| `CLOUDFLARE_ACCOUNT_ID` | Account ID do passo 1.3 |
+| `SUPABASE_ACCESS_TOKEN` | token do passo 1.4 |
 | `ANTHROPIC_API_KEY` | chave do passo 2.1 |
 | `PLANTNET_API_KEY` | chave do passo 3.2 |
 
@@ -39,18 +40,23 @@ Aba **Variables**, botão **New repository variable**:
 
 | Nome | Valor |
 |---|---|
-| `PUBLICAR_WORKER` | `sim` |
-
-Atalho: https://github.com/lucascomarela-ctrl/jardim-digital/settings/secrets/actions
+| `SUPABASE_PROJECT_REF` | código do passo 1.3 |
+| `PUBLICAR_SUPABASE` | `sim` |
 
 ## 5. Publicar e conectar o app
-1. Rode o workflow **Publicar** (aba Actions > Publicar > Run workflow) ou faça qualquer push no `main`.
-   O job "Worker de IA na Cloudflare" publica o Worker com as chaves.
-2. O endereço fica `https://jardim-digital-ia.SEU-SUBDOMINIO.workers.dev`. Abrindo no navegador,
+1. Aba **Actions > Publicar > Run workflow** (ou qualquer push no `main`). O job
+   "Servidor de IA no Supabase" grava as chaves no projeto e publica a função `ia`.
+2. O endereço fica `https://SEU-PROJECT-REF.supabase.co/functions/v1/ia`. Abrindo no navegador,
    deve aparecer `{"ok":true,...}`.
-3. No app, em **Ajustes (⚙️) > URL do Worker de IA**, cole esse endereço e salve.
+3. No app, em **Ajustes (⚙️) > URL do servidor de IA**, cole esse endereço e salve.
 
 ## Segurança
-- O Worker só aceita chamadas do app publicado (`lucascomarela-ctrl.github.io`) e de `localhost`.
-  Para liberar outro endereço, crie no Worker a variável `ORIGENS_PERMITIDAS` (lista separada por vírgula).
-- Se uma chave vazar, apague-a no site de origem, gere outra e atualize o secret no GitHub.
+- O servidor só aceita chamadas do app publicado (`lucascomarela-ctrl.github.io`) e de `localhost`.
+  Para liberar outro endereço, crie o secret `ORIGENS_PERMITIDAS` na função (lista separada por vírgula).
+- Se uma chave vazar, apague-a no site de origem, gere outra, atualize o secret no GitHub e rode o workflow.
+
+## Alternativa: Cloudflare Workers
+O mesmo código roda na Cloudflare (`worker/`), grátis até 100 mil chamadas por dia e sem pausa.
+Secrets `CLOUDFLARE_API_TOKEN` (modelo "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`,
+`ANTHROPIC_API_KEY`, `PLANTNET_API_KEY` e variável `PUBLICAR_WORKER` = `sim`.
+Endereço: `https://jardim-digital-ia.SEU-SUBDOMINIO.workers.dev`.
