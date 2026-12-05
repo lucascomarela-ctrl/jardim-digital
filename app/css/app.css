@@ -41,6 +41,8 @@ h3{font:600 16px var(--fd);margin:0}
 .btn.sec{background:var(--card2);color:var(--tx);border:1px solid var(--line2)}
 .btn.mini{min-height:36px;padding:0 12px;font-size:13.5px;border-radius:12px}
 .btn.larga{width:100%;margin-top:10px}
+.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn:disabled{opacity:.55}
 .vazio{text-align:center;color:var(--dim);padding:30px 10px}
 .vazio .grande{font-size:46px}
 .abas{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;display:flex;justify-content:space-around;

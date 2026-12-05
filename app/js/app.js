@@ -693,59 +693,75 @@ JD.app = {
   async apagarAdubo(id) { await JD.db.apagar("adubos", id); await this.recarregar(); this.tela_perfil(); },
 
   // ---------- Conta (login) e sincronização ----------
-  blocoConta() {
+  // As mensagens ficam dentro do bloco (o toast fica atrás do modal de Ajustes).
+  blocoConta(aviso = "") {
     const S = JD.sync, u = JD.util;
+    const msg = `<div id="aj-conta-msg" class="sub" role="status" style="color:var(--tx);font-size:15px;margin-top:8px">${u.esc(aviso)}</div>`;
     if (!S.disponivel()) return `<p class="sub">A cópia no servidor funciona no app publicado (com o servidor ligado). Aqui os dados ficam só neste aparelho.</p>`;
     if (S.logado()) {
       const quando = S.conta.ultimaSinc ? new Date(S.conta.ultimaSinc).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "ainda não";
       return `<p class="sub">Conectado como <b>${u.esc(S.conta.email)}</b>. Tudo o que você lança é salvo no servidor e aparece nos outros aparelhos em que entrar com a mesma conta.</p>
-        <p class="sub">Última sincronização: ${quando}${S.estado === "erro" ? ` · ⚠️ ${u.esc(S.erro)}` : ""}</p>
-        <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="aj-sinc">🔄 Sincronizar agora</button><button class="btn mini sec" id="aj-sair">Sair</button></div>`;
+        <p class="sub">Última cópia no servidor: ${quando}${S.estado === "erro" ? ` · ⚠️ ${u.esc(S.erro)}` : ""}</p>
+        ${msg}
+        <button class="btn sec larga" id="aj-sinc">🔄 Enviar agora</button>
+        <button class="btn sec larga" id="aj-sair">Sair da conta</button>`;
     }
     return `<p class="sub">Entre para guardar plantas, cuidados, fotos e ambientes no servidor. O que já está neste celular é enviado e nada se perde.</p>
-      <label>E-mail<input id="aj-email" type="email" autocomplete="username" inputmode="email"></label>
-      <label>Senha (mín. 8 caracteres)<input id="aj-senha" type="password" autocomplete="current-password"></label>
-      <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="aj-entrar">Entrar</button><button class="btn mini sec" id="aj-criar">Criar conta</button></div>
-      <div class="acoes" style="justify-content:flex-start;display:none" id="aj-google-linha"><button class="btn mini sec" id="aj-google">Entrar com Google</button></div>
-      <div id="aj-conta-msg" class="sub"></div>
-      <div class="acoes" style="justify-content:flex-start;display:none" id="aj-reenviar-linha"><button class="btn mini sec" id="aj-reenviar">Reenviar e-mail</button></div>`;
+      <label>E-mail<input id="aj-email" type="email" autocomplete="username" inputmode="email" autocapitalize="off" enterkeyhint="next"></label>
+      <label>Senha<input id="aj-senha" type="password" autocomplete="current-password" enterkeyhint="go"></label>
+      <small class="aviso" style="display:block">Para criar a conta: 8 caracteres ou mais.</small>
+      ${msg}
+      <button class="btn sec larga" id="aj-reenviar" style="display:none">Reenviar e-mail</button>
+      <button class="btn larga" id="aj-entrar">Entrar</button>
+      <button class="btn sec larga" id="aj-criar">Criar conta</button>
+      <button class="btn sec larga" id="aj-google" style="display:none">Entrar com Google</button>`;
   },
 
   ligarConta() {
     const S = JD.sync, msg = (t) => { const el = this.$("#aj-conta-msg"); if (el) el.textContent = t; };
-    const redesenhar = () => { this.$("#aj-conta").innerHTML = this.blocoConta(); this.ligarConta(); };
+    const frase = (e) => { const t = String(e?.message || e || ""); if (!t || /failed to fetch|\b(is|not|the|invalid|error)\b/i.test(t)) return "Não foi possível agora. Tente de novo em instantes."; return t[0].toUpperCase() + t.slice(1); };
+    const redesenhar = (aviso) => { this.$("#aj-conta").innerHTML = this.blocoConta(aviso); this.ligarConta(); };
+    const travar = (sim) => ["#aj-entrar", "#aj-criar", "#aj-google", "#aj-reenviar", "#aj-sinc", "#aj-sair"].forEach((s) => { const b = this.$(s); if (b) b.disabled = sim; });
     const entrar = (criar) => async () => {
       const email = this.$("#aj-email").value.trim(), senha = this.$("#aj-senha").value;
-      msg(criar ? "Criando a conta…" : "Entrando…");
+      if (!email || !senha) { msg("⚠️ Informe e-mail e senha."); return; }
+      this.$("#aj-senha").blur();
+      msg(criar ? "Criando a conta…" : "Entrando…"); travar(true);
       try {
         const r = await S.entrar(email, senha, criar);
         if (r?.confirmar) {
           // Conta criada, mas só entra depois do clique no link do e-mail
-          msg(`Enviamos um e-mail para ${r.email}. Abra o link de confirmação e depois toque em Entrar aqui.`);
-          this.$("#aj-reenviar-linha").style.display = "flex";
-          this.$("#aj-reenviar").onclick = async () => {
+          travar(false);
+          msg(`Enviamos um e-mail para ${r.email}. Toque no link de confirmação e depois volte aqui e toque em Entrar.`);
+          this.$("#aj-criar").style.display = "none"; this.$("#aj-google").style.display = "none";
+          const re = this.$("#aj-reenviar"); re.style.display = "";
+          re.onclick = async () => {
+            re.disabled = true;
             try { await S.reenviarConfirmacao(r.email); msg(`E-mail reenviado para ${r.email}. Olhe também a caixa de spam.`); }
-            catch (e) { msg("⚠️ " + e.message); }
+            catch (e) { msg("⚠️ " + frase(e)); }
+            re.disabled = false;
           };
           return;
         }
-        JD.util.toast(`Conectado. ${r?.enviados || 0} registro(s) enviados, ${r?.recebidos || 0} recebidos.`);
-        redesenhar();
-      } catch (e) { msg("⚠️ " + e.message); }
+        redesenhar("✅ Conectado. Seus dados já estão no servidor.");
+      } catch (e) { travar(false); msg("⚠️ " + frase(e)); }
     };
     if (this.$("#aj-entrar")) {
       this.$("#aj-entrar").onclick = entrar(false); this.$("#aj-criar").onclick = entrar(true);
+      this.$("#aj-senha").onkeydown = (ev) => { if (ev.key === "Enter") this.$("#aj-entrar").click(); };
       // O botão do Google só aparece quando o provedor está ligado no servidor
       S.opcoes().then((o) => {
-        const linha = this.$("#aj-google-linha"); if (!linha || !o.google) return;
-        linha.style.display = "flex";
-        this.$("#aj-google").onclick = () => { msg("Abrindo o Google…"); S.entrarGoogle().catch((e) => msg("⚠️ " + e.message)); };
+        const b = this.$("#aj-google"); if (!b || !o.google) return;
+        b.style.display = "";
+        b.onclick = () => { msg("Abrindo o Google…"); S.entrarGoogle().catch((e) => msg("⚠️ " + frase(e))); };
       });
     }
     if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
-      try { const r = await S.sincronizar(); JD.util.toast(`Sincronizado: ${r?.enviados || 0} enviado(s), ${r?.recebidos || 0} recebido(s)`); }
-      catch (e) { JD.util.toast("Falha: " + e.message); }
-      redesenhar();
+      msg("Enviando…"); travar(true);
+      let aviso;
+      try { const r = await S.sincronizar(); aviso = `✅ Cópia em dia: ${r?.enviados || 0} enviado(s), ${r?.recebidos || 0} recebido(s).`; }
+      catch (e) { aviso = "⚠️ " + frase(e); }
+      redesenhar(aviso);
     };
     if (this.$("#aj-sair")) this.$("#aj-sair").onclick = async () => {
       if (!confirm("Sair da conta? Os dados continuam neste aparelho e no servidor.")) return;
@@ -763,7 +779,7 @@ JD.app = {
       <div class="acoes" style="justify-content:flex-start"><button class="btn mini sec" id="aj-buscar">🔎 Buscar</button>
         <button class="btn mini sec" onclick="JD.app.tentarLocal(true)">📍 Usar GPS</button></div>
       <div id="aj-res"></div>
-      <h3 style="margin-top:16px">☁️ Conta e cópia no servidor</h3>
+      <h3 style="margin:16px 0 6px">☁️ Conta e cópia no servidor</h3>
       <div id="aj-conta">${this.blocoConta()}</div>
       <label>URL do servidor de IA <small>(vazio = padrão do app; "demo" = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
       <div class="acoes" style="justify-content:flex-start">
