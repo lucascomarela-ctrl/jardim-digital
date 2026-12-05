@@ -1,10 +1,15 @@
 // Jardim Digital: conta e cópia dos dados no servidor (só no Supabase).
-// Login por e-mail e senha (Supabase Auth). Os dados ficam no Storage, num bucket privado,
+// Login pelo Supabase Auth: e-mail e senha (com confirmação por e-mail, se CONFIRMAR_EMAIL = "sim")
+// ou Google (se o provedor estiver ligado no painel do Supabase). É a "conta única" que também vai
+// abrir o Treino e o Prumo. Os dados ficam no Storage, num bucket privado,
 // um arquivo JSON por tipo de registro e uma imagem por foto (pelo hash, sem repetir):
 //   usuarios/<id do usuário>/plantas.json, ambientes.json, eventos.json, adubos.json, kv.json
 //   usuarios/<id do usuário>/fotos/<sha256>.jpg
 // Rotas (POST, JSON):
-//   conta/criar     { email, senha }   → { sessao }   (limite de contas: MAX_CONTAS)
+//   conta/opcoes    {}                 → { google, confirmarEmail, auth }   (o que a tela de login deve mostrar)
+//   conta/criar     { email, senha, voltar } → { sessao } ou { confirmar: true }   (limite de contas: MAX_CONTAS)
+//   conta/reenviar  { email, voltar }  → { ok }       (manda de novo o e-mail de confirmação)
+//   conta/sessao    {} + Authorization → { uid, email }   (confere a sessão que voltou do Google ou do link do e-mail)
 //   conta/entrar    { email, senha }   → { sessao }
 //   conta/renovar   { refresh }        → { sessao }
 //   dados/sincronizar  { desde, registros: [{ store, id, t, apagado, dado }] } → { agora, registros }
@@ -43,10 +48,28 @@ function validarCredenciais(c) {
   return { email, senha };
 }
 
+const confirmaEmail = (env) => String(env.CONFIRMAR_EMAIL || "").trim().toLowerCase() === "sim";
+
 async function entrar(env, email, senha) {
   const { data, error } = await publico(env).auth.signInWithPassword({ email, password: senha });
-  if (error) throw new ErroHttp(401, /invalid/i.test(error.message) ? "e-mail ou senha incorretos" : error.message);
+  if (error) {
+    if (/not confirmed/i.test(error.message)) throw new ErroHttp(401, "confirme o e-mail pelo link que enviamos e entre de novo");
+    throw new ErroHttp(401, /invalid/i.test(error.message) ? "e-mail ou senha incorretos" : error.message);
+  }
   return { sessao: sessao(data.session) };
+}
+
+// Limite de contas: valem as MAX_CONTAS mais antigas. Como o Google cria a conta direto no Supabase
+// (sem passar por conta/criar), a conferência é feita em toda chamada com login.
+let permitidas = new Set(), permitidasEm = 0;
+async function contaPermitida(env, uid) {
+  if (permitidas.has(uid)) return true;
+  if (Date.now() - permitidasEm < 30000) return false; // lista recém-lida: não martelar o Auth
+  const { data, error } = await admin(env).auth.admin.listUsers({ page: 1, perPage: 200 });
+  if (error) throw new Error("Auth: " + error.message);
+  const antigas = (data?.users || []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).slice(0, MAX_CONTAS);
+  permitidas = new Set(antigas.map((u) => u.id)); permitidasEm = Date.now();
+  return permitidas.has(uid);
 }
 
 async function usuarioDo(request, env) {
@@ -54,7 +77,26 @@ async function usuarioDo(request, env) {
   if (!token) throw new ErroHttp(401, "faça login");
   const { data, error } = await admin(env).auth.getUser(token);
   if (error || !data?.user) throw new ErroHttp(401, "sessão expirada, entre de novo");
+  if (!(await contaPermitida(env, data.user.id))) throw new ErroHttp(403, "limite de contas deste app atingido");
   return data.user;
+}
+
+// Endereço para onde o Google e o link do e-mail devolvem a pessoa: só o próprio app (mesma origem do pedido).
+function enderecoDeVolta(request, corpo) {
+  const origem = request.headers.get("Origin") || "";
+  try { const u = new URL(String(corpo.voltar || "")); if (origem && u.origin === origem) return u.origin + u.pathname; } catch {}
+  return undefined;
+}
+
+// O que a tela de login deve mostrar: lê as opções públicas do Auth do projeto.
+async function opcoesLogin(env) {
+  const k = chaves(env);
+  let google = false;
+  try {
+    const r = await fetch(`${k.url}/auth/v1/settings`, { headers: { apikey: k.publica } });
+    if (r.ok) google = !!(await r.json())?.external?.google;
+  } catch {}
+  return { google, confirmarEmail: confirmaEmail(env), auth: `${k.url}/auth/v1` };
 }
 
 let bucketOk = false;
@@ -145,15 +187,30 @@ export function criarRotasDados(createClient) {
   criarCliente = createClient;
   const comUsuario = (fn) => async (corpo, request, env) => fn(env, (await usuarioDo(request, env)).id, corpo);
   return {
-    "conta/criar": async (corpo, _req, env) => {
+    "conta/opcoes": async (_corpo, _req, env) => opcoesLogin(env),
+    "conta/criar": async (corpo, request, env) => {
       const { email, senha } = validarCredenciais(corpo);
       const sb = admin(env);
       const { data: lista } = await sb.auth.admin.listUsers({ page: 1, perPage: MAX_CONTAS + 1 });
       if ((lista?.users || []).length >= MAX_CONTAS) throw new ErroHttp(403, "limite de contas deste app atingido");
+      if (confirmaEmail(env)) {
+        // Com confirmação: o Supabase manda o e-mail e a conta só entra depois do clique no link.
+        const { data, error } = await publico(env).auth.signUp({ email, password: senha, options: { emailRedirectTo: enderecoDeVolta(request, corpo) } });
+        if (error) throw new ErroHttp(400, /already|exist|registered/i.test(error.message) ? "já existe conta com este e-mail; use Entrar" : error.message);
+        return data?.session ? { sessao: sessao(data.session) } : { confirmar: true, email };
+      }
       const { error } = await sb.auth.admin.createUser({ email, password: senha, email_confirm: true });
       if (error) throw new ErroHttp(400, /already|exist|registered/i.test(error.message) ? "já existe conta com este e-mail; use Entrar" : error.message);
       return entrar(env, email, senha);
     },
+    "conta/reenviar": async (corpo, request, env) => {
+      const email = String(corpo.email || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ErroHttp(400, "e-mail inválido");
+      const { error } = await publico(env).auth.resend({ type: "signup", email, options: { emailRedirectTo: enderecoDeVolta(request, corpo) } });
+      if (error) throw new ErroHttp(/rate|seconds/i.test(error.message) ? 429 : 400, /rate|seconds/i.test(error.message) ? "aguarde um minuto antes de pedir outro e-mail" : error.message);
+      return { ok: true };
+    },
+    "conta/sessao": async (_corpo, request, env) => { const u = await usuarioDo(request, env); return { uid: u.id, email: u.email }; },
     "conta/entrar": async (corpo, _req, env) => { const { email, senha } = validarCredenciais(corpo); return entrar(env, email, senha); },
     "conta/renovar": async (corpo, _req, env) => {
       const { data, error } = await publico(env).auth.refreshSession({ refresh_token: String(corpo.refresh || "") });

@@ -19,6 +19,7 @@
 
 ## v0.4 — conta e compartilhamento
 - [x] Login (Supabase Auth, e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos (04/12/2026).
+- [ ] Conta única com Treino e Prumo: entrar com Google e confirmação por e-mail. Código pronto (05/12/2026); falta ligar no painel do Supabase e o domínio para o e-mail (`docs/CONTA-UNICA.md`).
 - [ ] Jardim compartilhado com a família (quem regou hoje).
 
 ## Identidade

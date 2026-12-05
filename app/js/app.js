@@ -706,7 +706,9 @@ JD.app = {
       <label>E-mail<input id="aj-email" type="email" autocomplete="username" inputmode="email"></label>
       <label>Senha (mín. 8 caracteres)<input id="aj-senha" type="password" autocomplete="current-password"></label>
       <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="aj-entrar">Entrar</button><button class="btn mini sec" id="aj-criar">Criar conta</button></div>
-      <div id="aj-conta-msg" class="sub"></div>`;
+      <div class="acoes" style="justify-content:flex-start;display:none" id="aj-google-linha"><button class="btn mini sec" id="aj-google">Entrar com Google</button></div>
+      <div id="aj-conta-msg" class="sub"></div>
+      <div class="acoes" style="justify-content:flex-start;display:none" id="aj-reenviar-linha"><button class="btn mini sec" id="aj-reenviar">Reenviar e-mail</button></div>`;
   },
 
   ligarConta() {
@@ -717,11 +719,29 @@ JD.app = {
       msg(criar ? "Criando a conta…" : "Entrando…");
       try {
         const r = await S.entrar(email, senha, criar);
+        if (r?.confirmar) {
+          // Conta criada, mas só entra depois do clique no link do e-mail
+          msg(`Enviamos um e-mail para ${r.email}. Abra o link de confirmação e depois toque em Entrar aqui.`);
+          this.$("#aj-reenviar-linha").style.display = "flex";
+          this.$("#aj-reenviar").onclick = async () => {
+            try { await S.reenviarConfirmacao(r.email); msg(`E-mail reenviado para ${r.email}. Olhe também a caixa de spam.`); }
+            catch (e) { msg("⚠️ " + e.message); }
+          };
+          return;
+        }
         JD.util.toast(`Conectado. ${r?.enviados || 0} registro(s) enviados, ${r?.recebidos || 0} recebidos.`);
         redesenhar();
       } catch (e) { msg("⚠️ " + e.message); }
     };
-    if (this.$("#aj-entrar")) { this.$("#aj-entrar").onclick = entrar(false); this.$("#aj-criar").onclick = entrar(true); }
+    if (this.$("#aj-entrar")) {
+      this.$("#aj-entrar").onclick = entrar(false); this.$("#aj-criar").onclick = entrar(true);
+      // O botão do Google só aparece quando o provedor está ligado no servidor
+      S.opcoes().then((o) => {
+        const linha = this.$("#aj-google-linha"); if (!linha || !o.google) return;
+        linha.style.display = "flex";
+        this.$("#aj-google").onclick = () => { msg("Abrindo o Google…"); S.entrarGoogle().catch((e) => msg("⚠️ " + e.message)); };
+      });
+    }
     if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
       try { const r = await S.sincronizar(); JD.util.toast(`Sincronizado: ${r?.enviados || 0} enviado(s), ${r?.recebidos || 0} recebido(s)`); }
       catch (e) { JD.util.toast("Falha: " + e.message); }

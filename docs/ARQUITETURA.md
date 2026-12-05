@@ -68,6 +68,7 @@ cumprindo a agenda, e conquistas.
 ## Conta e sincronização (`js/sync.js`, `supabase/functions/_shared/dados.js`)
 
 - Login por e-mail e senha no Supabase Auth, sempre pela função `ia` (rotas `conta/criar`, `conta/entrar`, `conta/renovar`).
+- Conta única (05/12/2026): Google e confirmação por e-mail pelas rotas `conta/opcoes`, `conta/reenviar` e `conta/sessao`; a volta do Google ou do link chega com a sessão no fim do endereço e o `sync.js` lê em `_lerVolta`. Ver `CONTA-UNICA.md`.
   A conta é criada já confirmada (sem e-mail de confirmação); limite de 5 contas (`MAX_CONTAS`). A sessão fica no kv `conta`
   (fora do backup exportado) e o token é renovado sozinho.
 - Servidor guarda tudo no bucket privado `jardim-dados` do Storage (criado na primeira chamada, com a chave secreta que o
