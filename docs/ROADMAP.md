@@ -21,6 +21,9 @@
 - [x] Login (Supabase Auth, e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos (04/12/2026).
 - [ ] Jardim compartilhado com a família (quem regou hoje).
 
+## Identidade
+- [x] Logo e ícones do app (05/12/2026). Fonte em `app/icons/icon.svg`; PNGs gerados a partir dela.
+
 ## Ideias
 - Identificação offline por modelo leve no aparelho (pré-filtro antes do Pl@ntNet).
 - Lista de compras de insumos (adubo, substrato) a partir da agenda.
