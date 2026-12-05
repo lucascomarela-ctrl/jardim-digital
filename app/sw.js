@@ -1,7 +1,7 @@
 // Service worker: guarda o app para abrir offline. Mudou arquivos? Suba a VERSAO.
-const VERSAO = "jd-v0.1.6";
+const VERSAO = "jd-v0.1.7";
 const ARQUIVOS = [
-  "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg",
+  "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png",
   "js/util.js", "js/db.js", "js/especies.js", "js/clima.js", "js/magnetico.js", "js/sol.js", "js/sensores.js", "js/rega.js", "js/ia.js", "js/sync.js", "js/gamificacao.js", "js/jardim3d.js", "js/app.js",
   "https://unpkg.com/three@0.147.0/build/three.min.js",
   "https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js",

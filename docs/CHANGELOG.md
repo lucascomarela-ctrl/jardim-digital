@@ -1,5 +1,8 @@
 # Changelog
 
+## 05/12/2026
+- Logo nova do app: broto de duas folhas num vaso de barro, com sol e pixels "digitais", sobre fundo verde escuro. Ícones em PNG para a tela inicial do iPhone (180 px, `apple-touch-icon`), Android (192 e 512 px, mais versão "maskable") e favicon (32 px e SVG). Nome curto na tela inicial: "Jardim".
+
 ## 04/12/2026
 - Dados salvos no servidor: em ⚙️ Ajustes, "Conta e cópia no servidor" (criar conta ou entrar com e-mail e senha). Plantas, cuidados, ambientes, adubos, fotos e o perfil vão para o Supabase e voltam em qualquer aparelho com a mesma conta. O que já estava no celular é enviado no primeiro login, sem perder nada. Sincroniza sozinho alguns segundos depois de cada mudança, ao abrir o app e a cada 3 minutos; vale a versão mais nova de cada registro. Ícone de nuvem no topo mostra o estado.
 - Servidor: rotas `conta/*`, `dados/sincronizar` e `fotos/*` na mesma função `ia` (arquivo `supabase/functions/_shared/dados.js`). Dados num bucket privado do Storage criado sozinho; no máximo 5 contas. Nada novo para configurar no GitHub.

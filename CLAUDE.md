@@ -22,6 +22,8 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - A miniatura 3D vem de `especie.forma`; espécie nova na base local precisa de `forma` (e `corFlor` se florir).
 - Dados no servidor: todo registro gravado passa por `JD.db.salvar` (carimba `_t` e sincroniza). Nunca gravar direto no
   IndexedDB fora de `db.js`. Store nova que precise ir para o servidor: incluir em `SINC` (db.js) e em `STORES` (dados.js).
+- Logo: fonte em `app/icons/icon.svg` (cantos arredondados) e `icon-maskable.svg`. Ao mudar a arte, gerar de novo os PNGs
+  (apple-touch-icon 180 sem transparência, 192, 512, maskable 512, favicon 32) e subir a versão do service worker.
 - Ao terminar um ajuste: atualizar a tabela do `README.md` e o `docs/ROADMAP.md`, e anotar no
   `docs/CHANGELOG.md` (data, o que mudou).
 
