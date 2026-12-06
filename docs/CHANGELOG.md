@@ -1,6 +1,7 @@
 # Changelog
 
 ## 05/12/2026
+- Conta única (preparação): a tela de conta ganhou "Entrar com Google" (aparece quando o provedor for ligado no Supabase) e a confirmação por e-mail ao criar conta (liga com a variável `CONFIRMAR_EMAIL` = `sim`; mostra o aviso e o botão "Reenviar e-mail"). Servidor: rotas `conta/opcoes`, `conta/reenviar` e `conta/sessao`; o limite de 5 contas vale também para quem entra pelo Google. Sem a configuração no painel, o login segue igual. Guia em `docs/CONTA-UNICA.md`.
 - Logo nova do app: broto de duas folhas num vaso de barro, com sol e pixels "digitais", sobre fundo verde escuro. Ícones em PNG para a tela inicial do iPhone (180 px, `apple-touch-icon`), Android (192 e 512 px, mais versão "maskable") e favicon (32 px e SVG). Nome curto na tela inicial: "Jardim".
 
 ## 04/12/2026

@@ -50,4 +50,5 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   Passo a passo em `docs/LIGAR-IA.md`.
 - IA real no ar desde 04/12/2026: https://jlsgozzuoakjfiqzatid.supabase.co/functions/v1/ia (padrão do app publicado).
 - Login e dados no servidor no ar desde 04/12/2026 (Supabase Auth + Storage pela função `ia`).
+- Conta única (05/12/2026): o Supabase Auth deste projeto é a conta dos três apps (Jardim, Treino, Prumo). Google e confirmação por e-mail já estão no código e ligam pelo painel e pela variável `CONFIRMAR_EMAIL`; ver `docs/CONTA-UNICA.md`. A volta do login usa o fim do endereço (`#access_token=...`): não usar `location.hash` para navegação.
 - Próximos passos do roadmap: notificações, linha do tempo de fotos, 3D mais real.

@@ -186,7 +186,10 @@ async function tratar(request, env) {
     if (request.method === "GET" && rota === "") return json({ ok: true, app: "Jardim Digital", modelo: MODELO });
 
     const origem = origemPermitida(request, env);
-    if (!origem) return json({ erro: "origem não permitida" }, 403);
+    // Conta única: os servidores do Treino e do Prumo conferem a sessão por aqui. Chamada de servidor não tem
+    // "Origin" (navegador sempre manda), e a rota só responde com uma sessão válida, então não gasta cota de IA.
+    const deServidor = rota === "conta/sessao" && !request.headers.get("Origin");
+    if (!origem && !deServidor) return json({ erro: "origem não permitida" }, 403);
     const cors = cabecalhosCors(origem);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     if (request.method !== "POST") return json({ erro: "use POST" }, 405, cors);

@@ -16,12 +16,68 @@ JD.sync = {
 
   async iniciar() {
     this.conta = await JD.db.ler("conta", null);
+    const volta = this._lerVolta();
+    if (volta && this.disponivel()) await this._entrarComVolta(volta);
     if (!this.disponivel() || !this.logado()) { this.estado = "off"; return; }
+    this._ligarRotina();
+    this.agendar(1500);
+  },
+
+  _ligarRotina() {
+    if (this._rotina) return;
+    this._rotina = true;
     this.estado = "ok";
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") this.agendar(500); });
     setInterval(() => this.agendar(0), 3 * 60000);
-    this.agendar(1500);
   },
+
+  // ---------- volta do Google ou do link de confirmação do e-mail ----------
+  // O Supabase devolve a pessoa para o app com a sessão no fim do endereço (#access_token=...&refresh_token=...).
+  // Lê, limpa o endereço (para a sessão não ficar no histórico) e devolve { access, refresh, expira } ou { erro }.
+  _lerVolta() {
+    const h = (location.hash || "").replace(/^#/, "");
+    if (!/(^|&)(access_token|error_description|error)=/.test(h)) return null;
+    const p = new URLSearchParams(h);
+    history.replaceState(null, "", location.pathname + location.search);
+    if (p.get("access_token") && p.get("refresh_token"))
+      return { access: p.get("access_token"), refresh: p.get("refresh_token"), expira: Number(p.get("expires_at")) || 0, tipo: p.get("type") || "" };
+    return { erro: p.get("error_description") || p.get("error") || "não foi possível entrar" };
+  },
+
+  async _entrarComVolta(v) {
+    if (v.erro) { JD.util.toast("Não foi possível entrar: " + v.erro); return; }
+    const anterior = this.conta;
+    try {
+      this.conta = { access: v.access, refresh: v.refresh, expira: v.expira };
+      const eu = await this._post("conta/sessao", {});
+      const mesmo = anterior?.uid === eu.uid;
+      this.conta = { ...(mesmo ? anterior : {}), ...this.conta, uid: eu.uid, email: eu.email, desde: mesmo ? anterior.desde || 0 : 0, ultimoEnvio: mesmo ? anterior.ultimoEnvio || 0 : 0 };
+      await this._guardarConta();
+      this.estado = "ok"; this.erro = "";
+      JD.util.toast(v.tipo === "signup" ? "E-mail confirmado. Conta conectada." : "Conectado como " + eu.email);
+    } catch (e) {
+      this.conta = anterior; this.estado = anterior ? "erro" : "off"; this.erro = e.message;
+      JD.util.toast("Não foi possível entrar: " + e.message);
+    }
+  },
+
+  // O que a tela de login mostra (botão do Google, aviso de confirmação). Guardado enquanto o app está aberto.
+  async opcoes() {
+    if (!this._opcoes) {
+      try { this._opcoes = await this._post("conta/opcoes", {}, false); }
+      catch { return { google: false, confirmarEmail: false }; } // servidor antigo ou sem internet: só e-mail e senha
+    }
+    return this._opcoes;
+  },
+
+  async entrarGoogle() {
+    const o = await this.opcoes();
+    if (!o.google || !o.auth) throw new Error("a entrada com Google ainda não está ligada");
+    const voltar = location.origin + location.pathname;
+    location.href = `${o.auth}/authorize?provider=google&redirect_to=${encodeURIComponent(voltar)}`;
+  },
+
+  reenviarConfirmacao(email) { return this._post("conta/reenviar", { email, voltar: location.origin + location.pathname }, false); },
 
   async _guardarConta() { await JD.db.salvarBruto("kv", { id: "conta", valor: this.conta }); },
 
@@ -47,11 +103,14 @@ JD.sync = {
 
   // ---------- conta ----------
   async entrar(email, senha, criar = false) {
-    const { sessao } = await this._post(criar ? "conta/criar" : "conta/entrar", { email, senha }, false);
+    const r = await this._post(criar ? "conta/criar" : "conta/entrar", { email, senha, voltar: location.origin + location.pathname }, false);
+    if (r.confirmar) return { confirmar: true, email: r.email || email }; // falta clicar no link do e-mail
+    const { sessao } = r;
     const mesmoUsuario = this.conta?.uid === sessao.uid;
     this.conta = { ...(mesmoUsuario ? this.conta : {}), ...sessao, desde: mesmoUsuario ? this.conta.desde || 0 : 0, ultimoEnvio: mesmoUsuario ? this.conta.ultimoEnvio || 0 : 0 };
     await this._guardarConta();
     this.estado = "ok"; this.erro = "";
+    this._ligarRotina();
     return this.sincronizar();
   },
 

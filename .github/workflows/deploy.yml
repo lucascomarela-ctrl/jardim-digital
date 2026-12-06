@@ -67,6 +67,8 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           PLANTNET_API_KEY: ${{ secrets.PLANTNET_API_KEY }}
-        run: supabase secrets set --remote="$PROJETO" --yes ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" PLANTNET_API_KEY="$PLANTNET_API_KEY"
+          # "sim" liga a confirmação por e-mail ao criar conta (ver docs/CONTA-UNICA.md)
+          CONFIRMAR_EMAIL: ${{ vars.CONFIRMAR_EMAIL }}
+        run: supabase secrets set --remote="$PROJETO" --yes ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" PLANTNET_API_KEY="$PLANTNET_API_KEY" CONFIRMAR_EMAIL="${CONFIRMAR_EMAIL:-nao}"
       - name: Publicar a função ia
         run: supabase functions deploy ia --remote="$PROJETO" --no-verify-jwt --yes
