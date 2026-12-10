@@ -61,3 +61,11 @@ O mesmo código roda na Cloudflare (`worker/`), grátis até 100 mil chamadas po
 Secrets `CLOUDFLARE_API_TOKEN` (modelo "Edit Cloudflare Workers"), `CLOUDFLARE_ACCOUNT_ID`,
 `ANTHROPIC_API_KEY`, `PLANTNET_API_KEY` e variável `PUBLICAR_WORKER` = `sim`.
 Endereço: `https://jardim-digital-ia.SEU-SUBDOMINIO.workers.dev`.
+
+## Evitar a pausa do Supabase (plano grátis)
+O plano grátis pausa o projeto depois de 7 dias sem atividade. O workflow `.github/workflows/manter-supabase.yml`
+("Manter Supabase acordado") roda toda segunda e quinta, faz uma consulta leve no banco e chama a função `ia`.
+Se o projeto já estiver pausado, ele pede a restauração sozinho. Não precisa de nada novo: usa o mesmo secret
+`SUPABASE_ACCESS_TOKEN` e a variável `SUPABASE_PROJECT_REF` da publicação. Para rodar na hora:
+GitHub > Actions > "Manter Supabase acordado" > Run workflow. Se o token for trocado ou expirar, o job falha e o
+GitHub manda e-mail avisando.
