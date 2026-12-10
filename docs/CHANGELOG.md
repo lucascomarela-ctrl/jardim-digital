@@ -1,5 +1,8 @@
 # Changelog
 
+## 10/12/2026
+- Supabase não pausa mais por falta de uso (plano grátis pausa após 7 dias): novo workflow `.github/workflows/manter-supabase.yml` roda segunda e quinta (~06h de Brasília) e também à mão. Faz uma consulta leve no banco pela Management API, chama a função `ia` e, se o projeto já estiver pausado, pede a restauração. Reativa o próprio agendamento para o GitHub não desligá-lo após 60 dias sem commits. Usa o secret `SUPABASE_ACCESS_TOKEN` e a variável `SUPABASE_PROJECT_REF` que já existem.
+
 ## 05/12/2026
 - Conta única (preparação): a tela de conta ganhou "Entrar com Google" (aparece quando o provedor for ligado no Supabase) e a confirmação por e-mail ao criar conta (liga com a variável `CONFIRMAR_EMAIL` = `sim`; mostra o aviso e o botão "Reenviar e-mail"). Servidor: rotas `conta/opcoes`, `conta/reenviar` e `conta/sessao`; o limite de 5 contas vale também para quem entra pelo Google. Sem a configuração no painel, o login segue igual. Guia em `docs/CONTA-UNICA.md`.
 - Logo nova do app: broto de duas folhas num vaso de barro, com sol e pixels "digitais", sobre fundo verde escuro. Ícones em PNG para a tela inicial do iPhone (180 px, `apple-touch-icon`), Android (192 e 512 px, mais versão "maskable") e favicon (32 px e SVG). Nome curto na tela inicial: "Jardim".
