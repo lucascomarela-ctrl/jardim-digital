@@ -57,6 +57,73 @@ JD.sol = {
   },
 
   // Nome do rumo em 8 pontos (N, NE, L, SE, S, SO, O, NO) e em 4 pontos (para o campo "janela voltada para")
+  // ---------- Distância da planta até a fonte de luz ----------
+  // topo = altura do alto da abertura (m), usada para saber até onde o sol direto entra no cômodo
+  FONTES: {
+    janela: { nome: "Janela", icone: "🪟", de: "da janela", junto: "junto à janela", topo: 2.1 },
+    porta: { nome: "Porta de vidro", icone: "🚪", de: "da porta de vidro", junto: "junto à porta", topo: 2.2 },
+    varanda: { nome: "Varanda ou vão", icone: "🌇", de: "da borda da varanda", junto: "na borda da varanda", topo: 2.6 },
+    artificial: { nome: "Lâmpada ou LED", icone: "💡", de: "da lâmpada", junto: "a 30 cm da lâmpada" },
+  },
+  NIVEIS: ["sombra", "meia-sombra", "luz indireta", "sol pleno"],
+  ALTURA_PLANTA: 0.5, // altura média do miolo da planta (m)
+  RUMO4: { N: 0, NE: 45, L: 90, SE: 135, S: 180, SO: 225, O: 270, NO: 315 },
+
+  // Horas de sol direto que alcançam um ponto a "dist" metros da abertura voltada para "rumo".
+  // O sol entra até (topo da abertura − altura da planta) ÷ tan(elevação), medido na perpendicular da parede.
+  horasNaDistancia(lat, lon, rumo, dist, desnivel, isoData = JD.util.hoje(), passoMin = 5) {
+    const [a, m, d] = isoData.split("-").map(Number), r = Math.PI / 180;
+    const inicio = Date.UTC(a, m - 1, d) - (lon / 15) * 3600000;
+    let min = 0;
+    for (let k = 0; k < 1440; k += passoMin) {
+      const s = this.posicao(new Date(inicio + k * 60000), lat, lon), dAz = this.difAngulo(s.azimute, rumo);
+      if (s.elevacao <= 5 || dAz >= 90) continue;
+      const alcance = (desnivel / Math.tan(s.elevacao * r)) * Math.cos(dAz * r);
+      if (dist <= alcance) min += passoMin;
+    }
+    return min / 60;
+  },
+
+  // Luz que chega à planta. f = planta.fonteLuz { tipo, distanciaM, lado? }; amb = ambiente; local = { lat, lon }.
+  // Devolve null se a distância não foi informada (plantas antigas seguem só com a luz do ambiente).
+  _cache: new Map(),
+  naPlanta(planta, amb, local, isoData = JD.util.hoje()) {
+    const f = planta?.fonteLuz;
+    if (!f || f.distanciaM == null || !isFinite(f.distanciaM)) return null;
+    const fonte = this.FONTES[f.tipo] || this.FONTES.janela, d = Math.max(0, +f.distanciaM);
+    // Rumo da abertura: o que a pessoa marcou na planta, senão a foto da janela do ambiente, senão a orientação do ambiente
+    const fotoJanela = (amb?.fotos || []).filter((x) => x.tipo === "janela" && x.geo?.rumo != null).pop()?.geo;
+    const rumo = f.tipo === "artificial" ? null : f.lado ? this.RUMO4[f.lado] : fotoJanela ? fotoJanela.rumo : amb?.orientacao ? this.RUMO4[amb.orientacao] : null;
+    const geo = fotoJanela || amb?.fotoGeo || planta.fotoGeo || local;
+    const chave = [isoData, f.tipo, d, rumo, geo?.lat, geo?.lon, amb?.luz].join("|");
+    if (this._cache.has(chave)) return this._cache.get(chave);
+
+    let fator, cap, sol = null;
+    if (f.tipo === "artificial") {
+      // Lâmpada: cai com o quadrado da distância, a partir de 30 cm. Nunca equivale a sol.
+      fator = Math.min(1, (0.3 / Math.max(d, 0.3)) ** 2);
+      cap = d <= 0.3 ? 2 : d <= 0.6 ? 1 : 0;
+    } else {
+      // Luz natural dentro de casa: regra prática, cai rápido com a distância (≈ metade a 0,8 m, ≈ 15% a 2 m)
+      fator = 1 / (1 + (d / 0.8) ** 2);
+      cap = fator >= 0.6 ? 3 : fator >= 0.3 ? 2 : fator >= 0.12 ? 1 : 0;
+      if (rumo != null && geo?.lat != null) {
+        const ano = +isoData.slice(0, 4), desnivel = fonte.topo - this.ALTURA_PLANTA;
+        const h = (data) => this.horasNaDistancia(geo.lat, geo.lon, rumo, d, desnivel, data);
+        sol = { hoje: h(isoData), junho: h(`-06-21`), dezembro: h(`-12-21`), rumo };
+      }
+    }
+    // Não passa da luz do ambiente (se conhecida); sol direto batendo na planta sobe o nível
+    const base = amb?.luz ? this.NIVEIS.indexOf(amb.luz) : 3;
+    let idx = Math.min(cap, base < 0 ? 3 : base);
+    // Com a geometria do sol conhecida, "sol pleno" só se o sol direto alcançar a planta hoje
+    if (sol) idx = Math.min(idx, 2);
+    if (sol && sol.hoje >= 4) idx = 3; else if (sol && sol.hoje >= 1.5) idx = Math.max(idx, 2); else if (sol && sol.hoje >= 0.5) idx = Math.max(idx, 1);
+    const r = { tipo: f.tipo, fonte, distanciaM: d, lado: f.lado || null, rumo, fator, percentual: Math.round(fator * 100), nivel: this.NIVEIS[idx], sol };
+    this._cache.set(chave, r);
+    return r;
+  },
+
   ponto8: (g) => ["N", "NE", "L", "SE", "S", "SO", "O", "NO"][Math.round((((g % 360) + 360) % 360) / 45) % 8],
   ponto4: (g) => ["N", "L", "S", "O"][Math.round((((g % 360) + 360) % 360) / 90) % 4],
   nomePonto: { N: "Norte", NE: "Nordeste", L: "Leste", SE: "Sudeste", S: "Sul", SO: "Sudoeste", O: "Oeste", NO: "Noroeste" },

@@ -232,6 +232,84 @@ JD.app = {
     return `<option value="">— sem ambiente —</option>` + this.dados.ambientes.map((a) => `<option value="${a.id}" ${a.id === sel ? "selected" : ""}>${JD.util.esc(a.nome)}</option>`).join("");
   },
 
+  // ---------- Distância da planta até a janela ou fonte de luz ----------
+  // Campos do formulário (cadastro e ficha). px = prefixo dos ids; f = planta.fonteLuz atual
+  campoFonteLuz(px, f = {}) {
+    const S = JD.sol, sel = (v, atual) => (v === (atual || "") ? "selected" : "");
+    const atalhos = [0.3, 0.5, 1, 1.5, 2, 3];
+    return `<div class="card fonte-luz">
+      <b>📏 Distância até a luz</b>
+      <p class="sub">Quanto mais longe da janela, menos luz: a 2&nbsp;m chega só uns 15% do que bate junto ao vidro.</p>
+      <label>Fonte de luz mais próxima<select id="${px}-fl-tipo">
+        <option value="" ${sel("", f.tipo)}>Não informar</option>
+        ${Object.entries(S.FONTES).map(([k, x]) => `<option value="${k}" ${sel(k, f.tipo)}>${x.icone} ${x.nome}</option>`).join("")}</select></label>
+      <div class="grade2"><label>Distância<input id="${px}-fl-dist" type="text" inputmode="decimal" autocomplete="off" placeholder="ex.: 1,2 m ou 80 cm"
+          value="${f.distanciaM != null ? JD.util.metros(f.distanciaM) : ""}"></label>
+        <label id="${px}-fl-lado-l">Voltada para<select id="${px}-fl-lado"><option value="">do ambiente</option>
+          ${Object.keys(S.RUMO4).map((k) => `<option value="${k}" ${sel(k, f.lado)}>${S.nomePonto[k]}</option>`).join("")}</select></label></div>
+      <div class="chips">${atalhos.map((m) => `<button type="button" class="chip" data-m="${m}">${JD.util.metros(m)}</button>`).join("")}</div>
+      <div class="sub" id="${px}-fl-res" style="margin-top:6px"></div>
+    </div>`;
+  },
+
+  // Lê os campos. Sem tipo e sem distância = null (não informado). Distância sem tipo = janela.
+  lerFonteLuz(px) {
+    const tipo = this.$(`#${px}-fl-tipo`).value, dist = JD.util.lerMetros(this.$(`#${px}-fl-dist`).value);
+    if (!tipo && dist == null) return null;
+    const f = { tipo: tipo || "janela", distanciaM: dist };
+    const lado = this.$(`#${px}-fl-lado`).value;
+    if (lado && f.tipo !== "artificial") f.lado = lado;
+    return f;
+  },
+
+  // Liga os campos: atalhos, prévia da estimativa e aoMudar(fonteLuz) (debounce)
+  ligarFonteLuz(px, planta, ambienteAtual, aoMudar) {
+    let t = null;
+    const atualizar = (salvar) => {
+      const f = this.lerFonteLuz(px), art = f?.tipo === "artificial";
+      this.$(`#${px}-fl-lado-l`).style.visibility = art ? "hidden" : "";
+      const r = f ? JD.sol.naPlanta({ ...planta, fonteLuz: f }, ambienteAtual(), this.perfil.local) : null;
+      const txt = this.$(`#${px}-fl-dist`).value.trim();
+      this.$(`#${px}-fl-res`).innerHTML = f && f.distanciaM == null && txt ? "Não entendi a distância. Use algo como 1,2 m ou 80 cm."
+        : r ? this.textoLuzPlanta(r) : f ? "Informe a distância." : "";
+      if (salvar && aoMudar) { clearTimeout(t); t = setTimeout(() => aoMudar(f), 600); }
+    };
+    this.$(`#${px}-fl-tipo`).onchange = () => atualizar(true);
+    this.$(`#${px}-fl-lado`).onchange = () => atualizar(true);
+    this.$(`#${px}-fl-dist`).oninput = () => atualizar(false);
+    this.$(`#${px}-fl-dist`).onchange = () => atualizar(true);
+    for (const b of this.$(`#${px}-fl-dist`).closest(".fonte-luz").querySelectorAll(".chip"))
+      b.onclick = () => {
+        this.$(`#${px}-fl-dist`).value = JD.util.metros(+b.dataset.m);
+        if (!this.$(`#${px}-fl-tipo`).value) this.$(`#${px}-fl-tipo`).value = "janela";
+        atualizar(true);
+      };
+    atualizar(false);
+    return atualizar;
+  },
+
+  // "🪟 a 1,2 m da janela (norte) · ~39% da luz junto à abertura · luz indireta · sol direto na planta: 2,5 h hoje"
+  textoLuzPlanta(r) {
+    if (!r) return "";
+    const u = JD.util, h = (x) => x.toFixed(1).replace(".", ",") + " h";
+    const lado = r.rumo != null && r.tipo !== "artificial" ? ` (${JD.sol.nomePonto[JD.sol.ponto8(r.rumo)].toLowerCase()})` : "";
+    const p = [`${r.fonte.icone} a <b>${u.metros(r.distanciaM)}</b> ${r.fonte.de}${lado}`,
+      `~${r.percentual}% da luz que há ${r.fonte.junto}`, `estimativa: <b>${r.nivel}</b>`];
+    if (r.sol) p.push(`☀️ sol direto na planta: ${h(r.sol.hoje)} hoje, ${h(r.sol.junho)} em 21/jun, ${h(r.sol.dezembro)} em 21/dez`);
+    else if (r.tipo !== "artificial") p.push(r.rumo == null ? "marque para onde a abertura está voltada para calcular o sol direto" : "defina seu local em ⚙️ para calcular o sol direto");
+    return p.join(" · ");
+  },
+
+  // Resumo para a IA (diagnóstico e afins)
+  contextoLuzPlanta(r) {
+    if (!r) return null;
+    const c = { fonte: r.fonte.nome, distanciaM: r.distanciaM, luzRelativaPct: r.percentual, nivelEstimadoNaPlanta: r.nivel,
+      obs: "distância informada pela pessoa entre a planta e a fonte de luz; luzRelativaPct = fração da luz que há junto à fonte (janela: cai rápido com a distância dentro de casa; lâmpada: em relação a 30 cm dela)" };
+    if (r.rumo != null) c.aberturaVoltadaPara = JD.sol.nomePonto[JD.sol.ponto8(r.rumo)];
+    if (r.sol) c.solDiretoNaPlantaHoras = { hoje: +r.sol.hoje.toFixed(1), junho21: +r.sol.junho.toFixed(1), dezembro21: +r.sol.dezembro.toFixed(1) };
+    return c;
+  },
+
   // ---------- Várias fotos (planta e ambiente) ----------
   TIPOS_FOTO_PLANTA: [["inteira", "🪴 Planta inteira", "a planta toda, com o vaso"], ["folhas", "🔍 Folhas de perto", "frente e verso, manchas, pontas. Pode tirar várias", 6],
     ["local", "🌤️ Local e luz", "panorâmica mostrando onde ela fica e de onde vem a luz"]],
@@ -350,6 +428,7 @@ JD.app = {
         ${JD.especies.map((e) => `<option value="${e.id}">${e.emoji} ${e.nome} (${e.cient})</option>`).join("")}</select></label>
       <label>Apelido<input id="np-nome" placeholder="ex.: Costela da sala"></label>
       <label>Ambiente<select id="np-amb">${this.opcoesAmbientes()}</select></label>
+      ${this.campoFonteLuz("np")}
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
         <label>Material<select id="np-mat"><option value="plastico">Plástico</option><option value="barro">Barro</option><option value="ceramica">Cerâmica</option><option value="canteiro">Canteiro</option></select></label></div>
       <label><input type="checkbox" id="np-dren" checked style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
@@ -360,6 +439,8 @@ JD.app = {
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
     const coleta = this.ligarSlots("np", extras);
+    const prevNp = this.ligarFonteLuz("np", {}, () => this.dados.ambientes.find((a) => a.id === this.$("#np-amb").value));
+    this.$("#np-amb").addEventListener("change", () => prevNp(false));
     this.previewFoto("np-foto", async (img, geo) => {
       coleta.inteira = { img, geo };
       const alvo = this.$("#np-id"); alvo.textContent = "🔎 Identificando…";
@@ -380,6 +461,8 @@ JD.app = {
       erroEl.textContent = "";
       // O iPhone ignora o "max" do campo de data: confere aqui
       const datas = { rega: this.$("#np-rega").value, adubo: this.$("#np-adubo").value };
+      const fonteLuz = this.lerFonteLuz("np");
+      if (fonteLuz && fonteLuz.distanciaM == null && this.$("#np-fl-dist").value.trim()) { erroEl.textContent = "Não entendi a distância até a luz. Use algo como 1,2 m ou 80 cm."; return; }
       if (Object.values(datas).some((d) => d && d > JD.util.hoje())) { erroEl.textContent = "A data do último cuidado não pode ser no futuro."; return; }
       btn.disabled = true; btn.textContent = "Salvando…";
       try {
@@ -389,6 +472,7 @@ JD.app = {
           ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
           vaso: { diametroCm: +this.$("#np-diam").value || 20, material: this.$("#np-mat").value, drenagem: this.$("#np-dren").checked },
         };
+        if (fonteLuz) p.fonteLuz = fonteLuz;
         const novas = this.novasFotos(coleta);
         this.juntarFotos(p, novas, "inteira");
         await JD.db.salvar("plantas", p);
@@ -419,6 +503,7 @@ JD.app = {
     const hist = this.dados.eventos.filter((e) => e.plantaId === id).sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
     const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍" };
     const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
+    const luzP = JD.sol.naPlanta(p, amb, this.perfil.local);
     const fotos = this.fotosDe(p);
     this.modal(`
       <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">${u.esc(p.apelido)}</h2>
@@ -449,7 +534,7 @@ JD.app = {
 
       <h3 style="margin-top:16px">Ficha técnica ${f?.demo ? '<span class="tag">demo</span>' : ""}</h3>
       ${f ? `<ul class="lista">
-        <li><b>Luz:</b> ${u.esc(f.luz)}${amb ? ` · local atual: ${u.esc(amb.luz || "?")}` : ""}</li>
+        <li><b>Luz:</b> ${u.esc(f.luz)}${luzP ? ` · local atual: ${u.esc(luzP.nivel)} (a ${u.metros(luzP.distanciaM)} ${luzP.fonte.de}${amb ? ", " + u.esc(amb.nome) : ""})` : amb ? ` · local atual: ${u.esc(amb.luz || "?")}` : ""}</li>
         <li><b>Rega:</b> ${u.esc(f.regaComo)}</li>
         <li><b>Umidade do ar:</b> ${u.esc(f.umidadeAr)} · <b>Temperatura:</b> ${f.temperaturaMinC} a ${f.temperaturaMaxC} °C</li>
         <li><b>Adubo:</b> ${u.esc(f.aduboTipo)} · a cada ${f.aduboIntervaloDias} dias</li>
@@ -459,10 +544,13 @@ JD.app = {
         ${(f.problemasComuns || []).map((x) => `<li>🔎 ${u.esc(x)}</li>`).join("")}
       </ul>` : `<p class="sub">Ficha indisponível offline.</p>`}
 
-      <h3 style="margin-top:16px">☀️ Luz e direção da foto</h3>
+      <h3 style="margin-top:16px">☀️ Luz onde ela está</h3>
+      ${luzP ? `<p class="sub" id="pl-luz-resumo">${this.textoLuzPlanta(luzP)}</p>` : `<p class="sub" id="pl-luz-resumo">Informe abaixo a distância até a janela ou a fonte de luz para o app estimar a luz que chega nela.</p>`}
+      <h3 style="margin-top:12px;font-size:15px">📷 Direção da foto</h3>
       ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Nenhuma foto com localização e direção. Tire uma foto "🌤️ Local e luz" apontando o celular para a planta.</p>`}
 
       <label>Ambiente<select id="pl-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
+      ${this.campoFonteLuz("pl", p.fonteLuz || {})}
 
       <h3 style="margin-top:16px">Histórico</h3>
       ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} · ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}${e.geo?.rumo != null ? ` · 🧭 ${JD.sol.ponto8(e.geo.rumo)} ${e.geo.rumo}°` : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
@@ -473,8 +561,22 @@ JD.app = {
       p.ambienteId = ev.target.value || null; delete p.pos;
       await JD.db.salvar("plantas", this.limpa(p));
       await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "mudanca", data: JD.util.hoje(), detalhe: "mudou de ambiente" });
-      await this.recarregar(); JD.util.toast("Ambiente atualizado");
+      await this.recarregar(); JD.util.toast("Ambiente atualizado"); prevPl(false);
     };
+    // Distância até a luz: salva sozinha ao mudar (e anota no histórico quando a distância muda)
+    const prevPl = this.ligarFonteLuz("pl", p, () => this.dados.ambientes.find((a) => a.id === p.ambienteId), async (fl) => {
+      if (fl && fl.distanciaM == null && this.$("#pl-fl-dist")?.value.trim()) return; // texto inválido: só avisa
+      const antes = p.fonteLuz?.distanciaM ?? null;
+      if (fl) p.fonteLuz = fl; else delete p.fonteLuz;
+      await JD.db.salvar("plantas", this.limpa(p));
+      const depois = fl?.distanciaM ?? null;
+      if (depois !== antes && depois != null)
+        await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "mudanca", data: JD.util.hoje(), detalhe: `a ${JD.util.metros(depois)} ${JD.sol.FONTES[fl.tipo].de}` });
+      await this.recarregar();
+      const r = JD.sol.naPlanta(p, this.dados.ambientes.find((a) => a.id === p.ambienteId), this.perfil.local);
+      const resumo = this.$("#pl-luz-resumo"); if (resumo && r) resumo.innerHTML = this.textoLuzPlanta(r);
+      JD.util.toast(fl ? "Distância até a luz salva" : "Distância removida");
+    });
   },
 
   modalFotosPlanta(id) {
@@ -526,7 +628,9 @@ JD.app = {
         const geo = [...novas, ...[...guardadas].reverse()].find((f) => f.geo?.rumo != null)?.geo || null;
         const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
         const expo = JD.sol.exposicao(geo);
-        if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
+        const posicao = this.contextoLuzPlanta(JD.sol.naPlanta(p, amb, this.perfil.local));
+        if (posicao) ctxAmb.posicaoDaPlanta = posicao;
+        if (expo) ctxAmb.solDiretoEstimado ={ obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
         const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null);
         p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje(), fotos: fotosIA.length };
         this.juntarFotos(p, novas, "inteira");
