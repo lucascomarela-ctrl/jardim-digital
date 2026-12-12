@@ -12,6 +12,7 @@
 - [x] Reanalisar com IA usando todas as fotos da planta (até 12), com histórico dos diagnósticos anteriores (12/12/2026).
 - [x] Diagnóstico com as fotos já enviadas, escolhidas na tela, mais as novas opcionais (até 12) (12/12/2026).
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
+- [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.

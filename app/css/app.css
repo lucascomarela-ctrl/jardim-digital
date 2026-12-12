@@ -197,3 +197,13 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .dg-salva i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font:700 13px/22px system-ui;font-style:normal;text-align:center}
 .dg-salva.on i{background:var(--acc);color:#0B2313}
 #dg-novas{margin-top:12px}
+/* Campo que a IA está preenchendo pela foto (cadastro de planta): faixa animada com aviso por cima */
+.campo-ia{position:relative}
+.campo-ia .ia-sobre{display:none}
+.campo-ia.ia-carregando .ia-sobre{display:flex;align-items:center;gap:8px;position:absolute;left:0;right:0;top:4px;bottom:0;padding:0 12px;
+  border-radius:12px;border:1px solid var(--acc);color:var(--acc-tx);font-size:16px;pointer-events:none;
+  background:linear-gradient(90deg,var(--bg) 0%,var(--card2) 50%,var(--bg) 100%);background-size:200% 100%;animation:ia-brilho 1.3s linear infinite}
+.giro{display:inline-block;width:15px;height:15px;flex:none;vertical-align:-2px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .8s linear infinite}
+@keyframes giro{to{transform:rotate(360deg)}}
+@keyframes ia-brilho{from{background-position:100% 0}to{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.giro,.campo-ia.ia-carregando .ia-sobre{animation-duration:3s}}
