@@ -549,13 +549,24 @@ JD.app = {
 
   // ======================= JARDIM 3D =======================
   tela_jardim() {
-    const u = JD.util;
+    const u = JD.util, j = JD.jardim3d;
+    const dicas = {
+      ver: "Gire com um dedo, aproxime com dois. Toque numa planta para ver a ficha. Anel azul = regar hoje.",
+      plantas: "Arraste uma planta para outro lugar ou outro cômodo. A posição fica salva.",
+      comodos: "Arraste um cômodo: ele gruda na parede do vizinho e as portas aparecem sozinhas. Toque num cômodo para editar.",
+    };
+    const hAgora = new Date().getHours() + new Date().getMinutes() / 60;
     this.render(`
       <div class="linha"><h2 class="cresce">Jardim 3D</h2>
-        <button class="btn mini sec" id="j-mover">✋ Mover plantas</button>
         <button class="btn mini" onclick="JD.app.modalAmbiente()">＋ Ambiente</button></div>
-      <p class="sub">Gire com um dedo, aproxime com dois. Toque numa planta para ver a ficha. Anel azul = regar hoje.</p>
+      <div class="seg3d" role="tablist">
+        <button data-modo="ver">👁️ Ver</button><button data-modo="plantas">🪴 Plantas</button><button data-modo="comodos">📐 Cômodos</button>
+      </div>
+      <p class="sub" id="j-dica"></p>
       <div id="cena3d"></div>
+      <div class="sol3d"><span>☀️</span><input type="range" id="j-hora" min="5" max="19.5" step="0.25" value="${j.hora ?? Math.min(19.5, Math.max(5, hAgora))}" aria-label="Hora do sol">
+        <b id="j-hora-tx"></b><button class="btn mini sec" id="j-agora">Agora</button></div>
+      <div id="j-org" class="acoes" style="justify-content:flex-start;margin-top:8px"></div>
       <h2>Ambientes</h2>
       ${this.dados.ambientes.map((a) => `<div class="card linha" onclick="JD.app.modalAmbiente('${a.id}')" style="cursor:pointer">
         ${a.foto ? `<img class="thumb" src="${a.foto}" alt="">` : `<div class="thumb">${a.interno === false ? "🌤️" : "🏠"}</div>`}
@@ -564,20 +575,44 @@ JD.app = {
         <span class="tag">${this.dados.plantas.filter((p) => p.ambienteId === a.id).length} plantas</span>${(a.fotos || []).length ? `<span class="tag">📸 ${a.fotos.length}</span>` : ""}${a.modelo ? `<span class="tag">🪟 ${a.modelo.janelas.length} · 🛋️ ${a.modelo.objetos.length}</span>` : ""}</div></div>`).join("") ||
         `<div class="vazio">Fotografe a sala, a varanda ou o quintal: a IA estima luz, tamanho e os melhores pontos para cada planta.</div>`}
     `);
-    JD.jardim3d.modoMover = false;
-    this.$("#j-mover").onclick = (ev) => {
-      JD.jardim3d.modoMover = !JD.jardim3d.modoMover;
-      ev.target.classList.toggle("sec", !JD.jardim3d.modoMover);
-      JD.util.toast(JD.jardim3d.modoMover ? "Arraste as plantas para reposicionar" : "Modo de visualização");
+    const fixados = () => this.dados.ambientes.some((a) => a.casa);
+    const mostrarModo = (m) => {
+      j.modo = m;
+      document.querySelectorAll(".seg3d button").forEach((b) => b.classList.toggle("on", b.dataset.modo === m));
+      this.$("#j-dica").textContent = dicas[m];
+      this.$("#j-org").innerHTML = m === "comodos" && fixados() ? `<button class="btn mini sec" id="j-auto">🔄 Organizar automático</button>` : "";
+      const auto = this.$("#j-auto");
+      if (auto) auto.onclick = async () => {
+        for (const a of this.dados.ambientes.filter((x) => x.casa)) { delete a.casa; await JD.db.salvar("ambientes", this.limpa(a)); }
+        await this.recarregar(); montar(true); mostrarModo("comodos"); JD.util.toast("Cômodos organizados de novo");
+      };
     };
-    requestAnimationFrame(() => JD.jardim3d.montar(this.$("#cena3d"), this.dados.ambientes, this.dados.plantas,
-      (p) => this.modalPlanta(p.id),
-      async (p, pos, amb) => {
+    document.querySelectorAll(".seg3d button").forEach((b) => (b.onclick = () => mostrarModo(b.dataset.modo)));
+    mostrarModo(j.modo || "ver");
+
+    const fmtHora = (h) => `${Math.floor(h)}h${String(Math.round((h % 1) * 60)).padStart(2, "0")}`;
+    const textoSol = () => {
+      const s = j.solInfo, h = +this.$("#j-hora").value;
+      this.$("#j-hora-tx").textContent = j.hora == null ? "agora" + (s && !s.dia ? " (noite)" : "") : fmtHora(h) + (s && !s.dia ? " (noite)" : "");
+    };
+    this.$("#j-hora").oninput = (ev) => { j.definirHora(+ev.target.value); textoSol(); };
+    this.$("#j-agora").onclick = () => { j.definirHora(null); this.$("#j-hora").value = Math.min(19.5, Math.max(5, hAgora)); textoSol(); };
+
+    const montar = (manter) => JD.jardim3d.montar(this.$("#cena3d"), this.dados.ambientes, this.dados.plantas, {
+      aoTocar: (p) => this.modalPlanta(p.id),
+      aoTocarComodo: (a) => this.modalAmbiente(a.id),
+      aoMover: async (p, pos, amb) => {
         p.pos = pos; if (amb && amb.id !== "_") p.ambienteId = amb.id;
         await JD.db.salvar("plantas", this.limpa(p));
         await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "mudanca", data: JD.util.hoje(), detalhe: `posição ${amb?.nome || ""}` });
         await this.recarregar(); JD.util.toast("Posição salva");
-      }));
+      },
+      aoMoverComodos: async (lista) => {
+        for (const a of lista) await JD.db.salvar("ambientes", this.limpa(a)); // cada um já vem com a posição (a.casa)
+        await this.recarregar(); mostrarModo("comodos"); JD.util.toast("Planta da casa salva");
+      },
+    }, { local: this.perfil.local, manterCamera: manter });
+    requestAnimationFrame(() => { montar(false); textoSol(); });
   },
 
   modalAmbiente(id) {
@@ -603,6 +638,11 @@ JD.app = {
         <label>Profundidade (m)<input id="am-p" type="number" step="0.5" value="${a.profundidade}"></label>
       </div>
       <label><input type="checkbox" id="am-cob" ${a.coberto ? "checked" : ""} style="width:auto;min-height:0"> Área coberta (chuva não molha)</label>
+      <div class="grade2">
+        <label>Encostado em<select id="am-viz"><option value="">automático</option>${this.dados.ambientes.filter((x) => x.id !== a.id).map((x) => `<option value="${x.id}" ${a.vizinho?.id === x.id ? "selected" : ""}>${JD.util.esc(x.nome)}</option>`).join("")}</select></label>
+        <label>Deste lado dele<select id="am-lado">${sel(a.vizinho?.lado || "direita", [["direita", "À direita"], ["esquerda", "À esquerda"], ["frente", "Na frente"], ["fundo", "Atrás"]])}</select></label>
+      </div>
+      <p class="sub" style="margin-top:4px">Monta a planta da casa no Jardim 3D. Também dá para arrastar os cômodos lá, no modo 📐 Cômodos.</p>
       <p class="aviso">No hemisfério sul, janela para o norte recebe mais sol o ano todo; oeste pega o sol forte da tarde.</p>
       <div class="acoes">${id ? `<button class="btn sec" onclick="JD.app.apagarAmbiente('${id}')">🗑️</button>` : ""}
         <button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="am-ok">Salvar</button></div>
@@ -624,7 +664,12 @@ JD.app = {
       nome: this.$("#am-nome").value || "Ambiente", tipo: this.$("#am-tipo").value, interno: this.$("#am-int").value === "true",
       luz: this.$("#am-luz").value, orientacao: this.$("#am-ori").value, largura: +this.$("#am-l").value || 3,
       profundidade: +this.$("#am-p").value || 3, coberto: this.$("#am-cob").checked,
-    });
+    }, (() => {
+      // vizinho escolhido no formulário: solta a posição fixa deste cômodo para o encaixe valer
+      const id = this.$("#am-viz").value, viz = id ? { id, lado: this.$("#am-lado").value } : null;
+      if (JSON.stringify(viz) !== JSON.stringify(a.vizinho || null)) { delete a.casa; if (!viz) delete a.vizinho; }
+      return viz ? { vizinho: viz } : {};
+    })());
     const guardarFotos = () => { if (pendentes.length) { this.juntarFotos(a, pendentes, "geral"); pendentes = []; for (const k in coleta) delete coleta[k]; } };
 
     this.$("#am-analisar").onclick = async () => {
