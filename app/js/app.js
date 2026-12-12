@@ -48,6 +48,7 @@ JD.app = {
   ir(tela) {
     if (this.tela === "jardim" && tela !== "jardim") JD.jardim3d.destruir();
     this.tela = tela;
+    if (tela !== "plantas") this.pl.sel = null;
     document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("on", b.dataset.tela === tela));
     this["tela_" + tela]();
     scrollTo(0, 0);
@@ -57,56 +58,173 @@ JD.app = {
   $: (sel) => document.querySelector(sel),
 
   // ======================= HOJE =======================
+  // Ordem: o que fazer agora (ponto de partida, regas e adubos por cômodo, ações do diagnóstico), depois clima e nível.
   tela_hoje() {
     const u = JD.util, r = JD.clima.resumo(this.clima), d = this.clima?.daily, c = this.clima?.current;
     const nv = JD.game.nivel(this.perfil.xp || 0);
     const itens = this.agenda;
-    const regas = itens.filter((i) => i.tipo === "rega"), adubos = itens.filter((i) => i.tipo === "adubo");
-    const alertas = this.dados.plantas.flatMap((p) => (p._calc?.alertas || []).map((a) => ({ p, a })));
+    // Sem registro nenhum a planta vai para o "ponto de partida", não para a lista do dia
+    const regas = itens.filter((i) => i.tipo === "rega" && !i.calc.regaPendente);
+    const adubos = itens.filter((i) => i.tipo === "adubo" && !i.calc.aduboPendente);
+    const tarefas = this.tarefasDiagnostico();
+    // Na agenda só entram avisos que mudam com o tempo (frio previsto); luz e vaso ficam na ficha
+    const alertas = this.dados.plantas.flatMap((p) => (p._calc?.alertas || []).filter((a) => /^frio/.test(a)).map((a) => ({ p, a })));
+    const nada = !regas.length && !adubos.length && !tarefas.length;
+    const partida = this.blocoPontoDePartida();
 
     this.render(`
       <h2>${this.saudacao()}</h2>
-      <p class="sub">${this.perfil.local?.cidade || "Defina seu local em ⚙️ para ajustar a rega ao clima"}</p>
-      <div class="grade2" style="margin-top:10px">
-        <div class="tile"><span>Agora</span><b>${c ? JD.clima.icone(c.weather_code) + " " + Math.round(c.temperature_2m) + "°" : "—"}</b>
-          <small>${d ? `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}° · umidade ${c.relative_humidity_2m}%` : "sem dados de clima"}</small></div>
-        <div class="tile"><span>Chuva (3 dias)</span><b>💧 ${r.ok ? Math.round(r.chuva3d) + " mm" : "—"}</b>
-          <small>${r.ok ? `ET0 ${r.et0.toFixed(1)} mm/dia · UV ${Math.round(r.uv)}` : ""}</small></div>
-      </div>
-
-      <div class="card">
-        <div class="linha"><div class="cresce"><h3>Nível ${nv.n + 1} · ${nv.nome}</h3>
-          <p class="sub">${nv.noNivel} / ${nv.precisa} XP para o próximo</p></div><span class="pill">🔥 ${this.perfil.sequencia || 0} dias</span></div>
-        <div class="xp"><i style="width:${nv.pct}%"></i></div>
-      </div>
-
-      <h2>Tarefas de hoje</h2>
+      <p class="sub">${this.perfil.local?.cidade ? u.esc(this.perfil.local.cidade) + (c ? ` · ${JD.clima.icone(c.weather_code)} ${Math.round(c.temperature_2m)}°` : "") : "Defina seu local em ⚙️ para ajustar a rega ao clima"}</p>
       ${!this.dados.plantas.length ? `<div class="vazio"><div class="grande">🪴</div><p>Nenhuma planta ainda.<br>Fotografe a primeira para começar.</p>
-          <button class="btn" onclick="JD.app.modalNovaPlanta()">📷 Adicionar planta</button></div>` :
-        !itens.length ? `<div class="card vazio"><div class="grande">✅</div>Tudo em dia! Próxima rega: ${this.proximaGeral()}</div>` : ""}
-      ${regas.length ? `<div class="card"><div class="linha"><h3 class="cresce">💧 Regar (${regas.length})</h3>
-          <button class="btn mini" onclick="JD.app.registrarTodas('rega')">Reguei todas</button></div>
-          ${regas.map((i) => this.itemTarefa(i)).join("")}</div>` : ""}
-      ${adubos.length ? `<div class="card"><div class="linha"><h3 class="cresce">🧪 Adubar (${adubos.length})</h3>
-          <button class="btn mini" onclick="JD.app.registrarTodas('adubo')">Adubei todas</button></div>
-          ${this.sugestaoAdubo()}
-          ${adubos.map((i) => this.itemTarefa(i)).join("")}</div>` : ""}
-      ${alertas.length ? `<div class="card"><h3>⚠️ Atenção</h3><ul class="lista">${alertas.map((x) => `<li><b>${u.esc(x.p.apelido)}:</b> ${u.esc(x.a)}</li>`).join("")}</ul></div>` : ""}
+          <button class="btn" onclick="JD.app.modalNovaPlanta()">📷 Adicionar planta</button></div>` : ""}
+      ${partida}
+      ${this.dados.plantas.length && nada && !partida ? `<div class="card vazio"><div class="grande">✅</div>Tudo em dia! Próxima rega: ${this.proximaGeral()}</div>` : ""}
+      ${tarefas.length ? `<div class="card"><h3>🩺 O diagnóstico pediu (${tarefas.length})</h3>
+          ${tarefas.map((t) => this.itemTarefaDiag(t)).join("")}</div>` : ""}
+      ${regas.length ? this.blocoAgenda("rega", regas) : ""}
+      ${adubos.length ? this.blocoAgenda("adubo", adubos) : ""}
+      ${alertas.length ? `<div class="card"><h3>❄️ Atenção ao frio</h3><ul class="lista">${alertas.map((x) => `<li><b>${u.esc(x.p.apelido)}:</b> ${u.esc(x.a)}</li>`).join("")}</ul></div>` : ""}
+
+      <div class="grade2" style="margin-top:14px">
+        <div class="tile"><span>Hoje</span><b>${d ? `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°` : "—"}</b>
+          <small>${c ? `umidade ${c.relative_humidity_2m}%` : "sem dados de clima"}</small></div>
+        <div class="tile"><span>Chuva (3 dias)</span><b>💧 ${r.ok ? Math.round(r.chuva3d) + " mm" : "—"}</b>
+          <small>${r.ok ? (r.chuva3d >= 5 ? "regas de áreas abertas adiadas" : "sem chuva relevante") : ""}</small></div>
+      </div>
+      <div class="card nivel-linha"><div class="linha"><b class="cresce">Nível ${nv.n + 1} · ${nv.nome}</b><span class="sub">${nv.noNivel}/${nv.precisa} XP</span></div>
+        <div class="xp"><i style="width:${nv.pct}%"></i></div></div>
     `);
   },
 
-  itemTarefa(i) {
-    const p = i.planta, u = JD.util;
-    return `<div class="linha" style="margin-top:10px">
-      ${this.thumb(p)}
-      <div class="cresce"><b>${u.esc(p.apelido)}</b><br><span class="sub">${(i.tipo === "rega" ? i.calc.regaPendente : i.calc.aduboPendente) ? "pendente, nenhum registro ainda" : u.quando(i.data)}${i.calc.motivos.length && i.tipo === "rega" && !i.calc.regaPendente ? " · " + i.calc.motivos.slice(0, 2).join(", ") : ""}</span></div>
-      <button class="btn mini ${i.tipo === "rega" ? "" : "sec"}" onclick="JD.app.registrar('${p.id}','${i.tipo}')">${i.tipo === "rega" ? "💧" : "🧪"} Feito</button>
+  nomeAmbiente(id) { return this.dados.ambientes.find((a) => a.id === id)?.nome || "Sem ambiente"; },
+
+  // Agrupa itens por cômodo, na ordem dos ambientes cadastrados ("Sem ambiente" por último)
+  porComodo(lista, plantaDe = (x) => x.planta) {
+    const g = new Map();
+    for (const x of lista) { const k = plantaDe(x).ambienteId || ""; if (!g.has(k)) g.set(k, []); g.get(k).push(x); }
+    const ordem = [...this.dados.ambientes.map((a) => a.id), ""];
+    return [...g.entries()].sort((a, b) => ordem.indexOf(a[0]) - ordem.indexOf(b[0]));
+  },
+
+  blocoAgenda(tipo, itens) {
+    const rega = tipo === "rega", u = JD.util;
+    const grupos = this.porComodo(itens);
+    const verbo = rega ? "Reguei" : "Adubei";
+    return `<div class="card"><div class="linha"><h3 class="cresce">${rega ? "💧 Regar" : "🧪 Adubar"} (${itens.length})</h3>
+        <button class="btn mini" onclick="JD.app.registrarLote(JD.app.idsAgenda('${tipo}'),'${tipo}')">${verbo} todas</button></div>
+      ${rega ? "" : this.sugestaoAdubo()}
+      ${grupos.map(([amb, xs]) => `<div class="grupo-comodo">
+        ${grupos.length > 1 || amb ? `<div class="linha grupo-tit"><span class="cresce">📍 ${u.esc(this.nomeAmbiente(amb))} <span class="sub">(${xs.length})</span></span>
+          ${xs.length > 1 ? `<button class="btn mini sec" onclick="JD.app.registrarLote(JD.app.idsAgenda('${tipo}','${amb}'),'${tipo}')">${verbo} ${xs.length}</button>` : ""}</div>` : ""}
+        ${xs.map((i) => this.itemTarefa(i)).join("")}</div>`).join("")}
     </div>`;
+  },
+
+  idsAgenda(tipo, amb) {
+    return this.agenda.filter((i) => i.tipo === tipo && !(tipo === "rega" ? i.calc.regaPendente : i.calc.aduboPendente) && (amb == null || (i.planta.ambienteId || "") === amb)).map((i) => i.planta.id);
+  },
+
+  itemTarefa(i) {
+    const p = i.planta, u = JD.util, c = i.calc;
+    const ev = i.tipo === "rega" ? this.ultimoEvento(p.id, "rega") : null;
+    const extra = ev?.estimado ? "estimado, confira a terra" : c.motivos.length && i.tipo === "rega" ? c.motivos.slice(0, 2).join(", ") : "";
+    return `<div class="linha item-tarefa">
+      ${this.thumb(p)}
+      <div class="cresce"><b class="nome-curto">${u.esc(p.apelido)}</b><span class="sub">${u.quando(i.data)}${extra ? " · " + u.esc(extra) : ""}</span></div>
+      <button class="btn mini ${i.tipo === "rega" ? "" : "sec"}" onclick="JD.app.registrarLote(['${p.id}'],'${i.tipo}')">${i.tipo === "rega" ? "💧" : "🧪"} Feito</button>
+    </div>`;
+  },
+
+  ultimoEvento(plantaId, tipo) {
+    return this.dados.eventos.filter((e) => e.plantaId === plantaId && e.tipo === tipo).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+  },
+
+  // ---------- Ponto de partida: plantas sem nenhum registro ----------
+  // Em vez de 26 "pendentes", um cartão pergunta uma vez por cômodo quando foi a última rega, e uma vez o adubo.
+  // A resposta grava um evento marcado como estimado (nada é contado a partir da data do cadastro).
+  OPCOES_REGA: [["hoje", "Hoje", 0], ["dias", "2 ou 3 dias", 2], ["semana", "1 semana", 7], ["naosei", "Não sei", null]],
+  blocoPontoDePartida() {
+    const u = JD.util;
+    const semRega = this.dados.plantas.filter((p) => p._calc?.regaPendente);
+    const semAdubo = this.dados.plantas.filter((p) => p._calc?.aduboPendente);
+    if (!semRega.length && !semAdubo.length) return "";
+    const grupos = this.porComodo(semRega, (p) => p);
+    const chips = (amb) => this.OPCOES_REGA.map(([k, t]) => `<button class="chip" onclick="JD.app.pontoDePartidaRega('${amb}','${k}')">${t}</button>`).join("");
+    return `<div class="card partida"><h3>🌱 Ponto de partida</h3>
+      <p class="sub">${Math.max(semRega.length, semAdubo.length)} planta(s) ainda sem nenhum cuidado registrado. Responda uma vez e o app monta a agenda.</p>
+      ${grupos.map(([amb, ps]) => `<div class="partida-linha"><b>💧 Última rega · ${u.esc(this.nomeAmbiente(amb))} <span class="sub">(${ps.length})</span></b>
+        <div class="chips">${chips(amb)}</div></div>`).join("")}
+      ${semAdubo.length ? `<div class="partida-linha"><b>🧪 Último adubo · todas <span class="sub">(${semAdubo.length})</span></b>
+        <div class="chips dois"><button class="chip" onclick="JD.app.pontoDePartidaAdubo('mes')">Neste mês</button>
+          <button class="chip" onclick="JD.app.pontoDePartidaAdubo('naosei')">Faz tempo ou não sei</button></div>
+        <p class="sub">"Faz tempo" espalha as adubações pelas próximas 2 semanas, sem todas no mesmo dia.</p></div>` : ""}
+    </div>`;
+  },
+
+  async pontoDePartidaRega(amb, opcao) {
+    const u = JD.util, hoje = u.hoje();
+    const ps = this.dados.plantas.filter((p) => p._calc?.regaPendente && (p.ambienteId || "") === amb);
+    const op = this.OPCOES_REGA.find((o) => o[0] === opcao);
+    // "Não sei": conta como se a rega vencesse hoje (conferir a terra); o próximo "Feito" já vale de verdade
+    const datas = Object.fromEntries(ps.map((p) => [p.id, op[2] == null ? u.somaDias(hoje, -(p._calc.intervalo || 7)) : u.somaDias(hoje, -op[2])]));
+    await this.registrarLote(ps.map((p) => p.id), "rega", { datas, estimado: true, xp: false, detalhe: `ponto de partida: ${op[1].toLowerCase()} (estimado)`,
+      aviso: `💧 Agenda de rega montada para ${ps.length} planta(s) de ${this.nomeAmbiente(amb)}` });
+  },
+
+  async pontoDePartidaAdubo(opcao) {
+    const u = JD.util, hoje = u.hoje();
+    const ps = this.dados.plantas.filter((p) => p._calc?.aduboPendente);
+    // Espalha: a planta i fica para daqui a i×14/n dias
+    const datas = Object.fromEntries(ps.map((p, i) => [p.id, opcao === "mes" ? u.somaDias(hoje, -15)
+      : u.somaDias(hoje, -(p._calc.intAdubo || 30) + Math.round((i * 14) / Math.max(1, ps.length)))]));
+    await this.registrarLote(ps.map((p) => p.id), "adubo", { datas, estimado: true, xp: false,
+      detalhe: `ponto de partida: ${opcao === "mes" ? "neste mês" : "faz tempo"} (estimado)`, aviso: `🧪 Adubação agendada para ${ps.length} planta(s)` });
+  },
+
+  // ---------- Ações do diagnóstico como tarefas ----------
+  // Cada problema com ação "hoje" ou "esta semana" vira item no Hoje até ser marcado como feito (p.diagnostico.feitas).
+  tarefasDiagnostico() {
+    const hoje = JD.util.hoje(), out = [];
+    for (const p of this.dados.plantas) {
+      const d = p.diagnostico;
+      if (!d || !Array.isArray(d.problemas)) continue;
+      const idade = d.data ? JD.util.difDias(hoje, d.data) : 0;
+      d.problemas.forEach((x, i) => {
+        if (!x.acao || (d.feitas || []).includes(i)) return;
+        if (x.quando === "hoje" || (x.quando === "esta semana" && idade <= 14)) out.push({ p, i, x });
+      });
+    }
+    const ordem = { hoje: 0, "esta semana": 1 }, grav = { alta: 0, media: 1, baixa: 2 };
+    return out.sort((a, b) => (ordem[a.x.quando] - ordem[b.x.quando]) || ((grav[a.x.gravidade] ?? 3) - (grav[b.x.gravidade] ?? 3)));
+  },
+
+  itemTarefaDiag(t) {
+    const u = JD.util;
+    return `<div class="linha item-tarefa">
+      <span onclick="JD.app.modalPlanta('${t.p.id}')" style="cursor:pointer">${this.thumb(t.p)}</span>
+      <div class="cresce"><b class="nome-curto">${u.esc(t.p.apelido)}</b><span class="sub">${u.esc(t.x.acao)}</span>
+        <span class="tag quando-${t.x.quando.replace(/\s/g, "-")}">${u.esc(t.x.quando)}</span></div>
+      <button class="btn mini sec" onclick="JD.app.concluirAcaoDiag('${t.p.id}',${t.i})">✅ Feito</button>
+    </div>`;
+  },
+
+  async concluirAcaoDiag(id, i) {
+    const p = this.dados.plantas.find((x) => x.id === id);
+    const x = p?.diagnostico?.problemas?.[i];
+    if (!x) return;
+    const antes = this.limpa(p);
+    p.diagnostico.feitas = [...new Set([...(p.diagnostico.feitas || []), i])];
+    await JD.db.salvar("plantas", this.limpa(p));
+    const ev = { id: JD.util.id(), plantaId: id, tipo: "cuidado", data: JD.util.hoje(), detalhe: x.acao };
+    await JD.db.salvar("eventos", ev);
+    const perfilAntes = { xp: this.perfil.xp || 0, contagem: { ...(this.perfil.contagem || {}) } };
+    await JD.game.ganhar("cuidado", this.perfil, true);
+    await this.depoisDeRegistrar({ eventos: [ev.id], plantas: [antes], perfilAntes }, `✅ Feito: ${x.titulo}`);
   },
 
   sugestaoAdubo() {
     const a = this.dados.adubos[0];
-    return a ? `<p class="sub">Usar: <b>${JD.util.esc(a.nome)}</b> (NPK ${JD.util.esc(a.npk)}) — ${JD.util.esc(a.doseRecomendada || "")}</p>`
+    return a ? `<p class="sub">Usar: <b>${JD.util.esc(a.nome)}</b> (NPK ${JD.util.esc(a.npk)}), ${JD.util.esc(a.doseRecomendada || "")}</p>`
       : `<p class="sub">Fotografe o rótulo do seu adubo em 🏅 Perfil para receber a dose certa.</p>`;
   },
 
@@ -120,19 +238,52 @@ JD.app = {
     return (h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite") + (this.perfil.nome ? ", " + JD.util.esc(this.perfil.nome) : "") + " 🌱";
   },
 
-  async registrar(plantaId, tipo, detalhe = "") {
-    await JD.db.salvar("eventos", { id: JD.util.id(), plantaId, tipo, data: JD.util.hoje(), detalhe });
-    await JD.game.ganhar(tipo, this.perfil);
-    await this.recarregar();
-    this.ir(this.tela);
+  // ---------- Registro de cuidados (um ou vários) com Desfazer ----------
+  async registrar(plantaId, tipo) { return this.registrarLote([plantaId], tipo); },
+
+  // ids: plantas; opts.datas: { plantaId: data } (padrão hoje); opts.estimado/detalhe vão no evento; opts.xp=false não pontua
+  async registrarLote(ids, tipo, opts = {}) {
+    ids = [...new Set(ids)].filter((id) => this.dados.plantas.some((p) => p.id === id));
+    if (!ids.length) return;
+    const perfilAntes = { xp: this.perfil.xp || 0, contagem: { ...(this.perfil.contagem || {}) } };
+    const eventos = [];
+    let subiu = null;
+    for (const id of ids) {
+      const ev = { id: JD.util.id(), plantaId: id, tipo, data: opts.datas?.[id] || JD.util.hoje(), detalhe: opts.detalhe || "" };
+      if (opts.estimado) ev.estimado = true;
+      await JD.db.salvar("eventos", ev);
+      eventos.push(ev.id);
+      if (opts.xp !== false) { const g = await JD.game.ganhar(tipo, this.perfil, true); subiu = g.subiu || subiu; }
+    }
+    const nome = { rega: ["rega", "regas"], adubo: ["adubação", "adubações"], poda: ["poda", "podas"], replantio: ["replantio", "replantios"] }[tipo] || [tipo, tipo];
+    const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴" }[tipo] || "✅";
+    const msg = opts.aviso || (ids.length === 1 ? `${icone} ${nome[0][0].toUpperCase() + nome[0].slice(1)} de ${this.dados.plantas.find((p) => p.id === ids[0]).apelido} registrada`
+      : `${icone} ${ids.length} ${nome[1]} registradas`);
+    await this.depoisDeRegistrar({ eventos, plantas: [], perfilAntes }, subiu ? `🎉 Subiu para ${subiu}! ${msg}` : msg);
   },
 
-  async registrarTodas(tipo) {
-    for (const i of this.agenda.filter((x) => x.tipo === tipo))
-      await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: i.planta.id, tipo, data: JD.util.hoje() });
-    const n = this.agenda.filter((x) => x.tipo === tipo).length;
-    for (let k = 0; k < n; k++) await JD.game.ganhar(tipo, this.perfil);
-    await this.recarregar(); this.ir(this.tela);
+  // Recarrega, redesenha o que está aberto e oferece Desfazer
+  async depoisDeRegistrar(lote, msg) {
+    await this.recarregar();
+    this.redesenhar();
+    JD.util.toast(msg, { texto: "Desfazer", fn: () => this.desfazerLote(lote) });
+  },
+
+  async desfazerLote(lote) {
+    for (const id of lote.eventos) await JD.db.apagar("eventos", id);
+    for (const p of lote.plantas || []) await JD.db.salvar("plantas", p);
+    if (lote.perfilAntes) { this.perfil.xp = lote.perfilAntes.xp; this.perfil.contagem = lote.perfilAntes.contagem; await JD.db.gravar("perfil", this.perfil); }
+    await this.recarregar();
+    this.redesenhar();
+    JD.util.toast("Desfeito");
+  },
+
+  // Tela atual e, se a ficha de uma planta estiver aberta, a ficha também
+  redesenhar() {
+    const aberta = this.$("#modal")?.open && this._fichaAberta;
+    if (this.tela === "plantas") this.desenharListaPlantas();
+    else if (this.tela !== "jardim") this["tela_" + this.tela](); // sem voltar ao topo; o 3D não precisa remontar
+    if (aberta && this.dados.plantas.some((p) => p.id === aberta)) this.modalPlanta(aberta);
   },
 
   thumb(p) {
@@ -140,25 +291,162 @@ JD.app = {
   },
 
   // ======================= PLANTAS =======================
+  // Busca, filtros, agrupamento (local, rega, adubo) e seleção de várias plantas para registrar cuidados ou mudar de lugar.
+  pl: { busca: "", agrupar: "local", filtro: "todas", sel: null },
+  FILTROS_PL: [["todas", "Todas"], ["regar", "💧 Regar"], ["adubar", "🧪 Adubar"], ["atencao", "⚠️ Atenção"], ["semreg", "Sem registro"]],
+  AGRUPAR_PL: [["local", "📍 Local"], ["rega", "💧 Rega"], ["adubo", "🧪 Adubo"], ["nenhum", "Nenhum"]],
+
   tela_plantas() {
-    const u = JD.util;
+    const s = this.pl;
     this.render(`
-      <h2>Minhas plantas (${this.dados.plantas.length})</h2>
-      <button class="btn fab" onclick="JD.app.modalNovaPlanta()" aria-label="Nova planta">📷 Nova</button>
-      ${this.dados.plantas.map((p) => {
-        const c = p._calc || {}, amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
-        return `<div class="card linha" onclick="JD.app.modalPlanta('${p.id}')" style="cursor:pointer">
-          ${this.thumb(p)}
-          <div class="cresce"><b>${u.esc(p.apelido)}</b> <span class="sub">${u.esc(this.especieDa(p).nome || "")}</span><br>
-            <span class="tag agua">💧 ${this.quandoCuidado(c, "rega")}</span><span class="tag adubo">🧪 ${this.quandoCuidado(c, "adubo")}</span>${this.fotosDe(p).length > 1 ? `<span class="tag">📸 ${this.fotosDe(p).length}</span>` : ""}
-            ${amb ? `<span class="tag">📍 ${u.esc(amb.nome)}</span>` : ""}${(c.alertas || []).length ? `<span class="tag alerta">⚠️ ${c.alertas.length}</span>` : ""}${this.tagDiag(p)}
-            <div class="saude"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div></div>
-        </div>`;
-      }).join("") || `<div class="vazio"><div class="grande">📷</div>Tire uma foto da planta: o app identifica a espécie e monta a ficha técnica.</div>`}<div class="fab-folga"></div>
+      <div class="linha"><h2 class="cresce">Minhas plantas (${this.dados.plantas.length})</h2>
+        ${this.dados.plantas.length ? `<button class="btn mini sec" id="pl-modo">${s.sel ? "Cancelar" : "☑️ Selecionar"}</button>` : ""}</div>
+      ${this.dados.plantas.length ? `<input id="pl-busca" class="busca" type="search" placeholder="Buscar por nome, espécie ou local" value="${JD.util.esc(s.busca)}" autocomplete="off">
+      <div class="faixa" role="group" aria-label="Filtro">${this.FILTROS_PL.map(([k, t]) => `<button class="chip ${s.filtro === k ? "on" : ""}" data-filtro="${k}">${t}</button>`).join("")}</div>
+      <div class="faixa" role="group" aria-label="Agrupar por"><span class="sub faixa-rot">Agrupar:</span>${this.AGRUPAR_PL.map(([k, t]) => `<button class="chip ${s.agrupar === k ? "on" : ""}" data-agrupar="${k}">${t}</button>`).join("")}</div>` : ""}
+      <div id="pl-lista"></div>
+      <button class="btn fab" onclick="JD.app.modalNovaPlanta()" aria-label="Nova planta" ${s.sel ? "hidden" : ""}>📷 Nova</button>
+      <div id="pl-barra" class="barra-sel" ${s.sel ? "" : "hidden"}></div>
+      <div class="fab-folga"></div>
     `);
+    if (!this.dados.plantas.length) {
+      this.$("#pl-lista").innerHTML = `<div class="vazio"><div class="grande">📷</div>Tire uma foto da planta: o app identifica a espécie e monta a ficha técnica.</div>`;
+      return;
+    }
+    this.$("#pl-busca").addEventListener("input", (ev) => { s.busca = ev.target.value; this.desenharListaPlantas(); });
+    this.$("#tela").querySelectorAll("[data-filtro]").forEach((b) => (b.onclick = () => { s.filtro = b.dataset.filtro; this.tela_plantas(); }));
+    this.$("#tela").querySelectorAll("[data-agrupar]").forEach((b) => (b.onclick = () => { s.agrupar = b.dataset.agrupar; this.tela_plantas(); }));
+    this.$("#pl-modo").onclick = () => { s.sel = s.sel ? null : new Set(); this.tela_plantas(); };
+    this.desenharListaPlantas();
+  },
+
+  // Plantas que passam pela busca e pelo filtro, já ordenadas por urgência (mais sede, menos saúde primeiro)
+  plantasFiltradas() {
+    const s = this.pl, hoje = JD.util.hoje(), q = JD.busca?.norm ? JD.busca.norm(s.busca.trim()) : s.busca.trim().toLowerCase();
+    const norm = (t) => (JD.busca?.norm ? JD.busca.norm(t || "") : String(t || "").toLowerCase());
+    return this.dados.plantas.filter((p) => {
+      const c = p._calc || {};
+      if (q && !norm([p.apelido, this.especieDa(p).nome, this.especieDa(p).cient, this.nomeAmbiente(p.ambienteId)].join(" ")).includes(q)) return false;
+      if (s.filtro === "regar") return c.proxima && c.proxima <= hoje;
+      if (s.filtro === "adubar") return c.proximoAdubo && c.proximoAdubo <= hoje;
+      if (s.filtro === "atencao") return (p.saude ?? 80) < 60 || (c.alertas || []).length || this.tarefasDiagnostico().some((t) => t.p.id === p.id);
+      if (s.filtro === "semreg") return c.regaPendente || c.aduboPendente;
+      return true;
+    }).sort((a, b) => String(a._calc?.proxima || "9").localeCompare(String(b._calc?.proxima || "9")) || (a.saude ?? 80) - (b.saude ?? 80));
+  },
+
+  // Grupos: [chave, título, plantas]
+  gruposPlantas(lista) {
+    const s = this.pl, hoje = JD.util.hoje(), u = JD.util;
+    if (s.agrupar === "local") return this.porComodo(lista, (p) => p).map(([k, ps]) => [k, "📍 " + this.nomeAmbiente(k), ps]);
+    if (s.agrupar === "nenhum") return [["", "", lista]];
+    const campo = s.agrupar === "rega" ? "proxima" : "proximoAdubo", pend = s.agrupar === "rega" ? "regaPendente" : "aduboPendente";
+    const faixas = [["sem", "Sem registro"], ["hoje", "Hoje ou atrasada"], ["amanha", "Amanhã"], ["semana", "Nesta semana"], ["depois", "Mais adiante"]];
+    const faixa = (p) => {
+      const c = p._calc || {};
+      if (c[pend]) return "sem";
+      const n = u.difDias(c[campo] || hoje, hoje);
+      return n <= 0 ? "hoje" : n === 1 ? "amanha" : n <= 7 ? "semana" : "depois";
+    };
+    const ic = s.agrupar === "rega" ? "💧 " : "🧪 ";
+    return faixas.map(([k, t]) => [k, ic + t, lista.filter((p) => faixa(p) === k)]).filter(([, , ps]) => ps.length);
+  },
+
+  desenharListaPlantas() {
+    const alvo = this.$("#pl-lista");
+    if (!alvo) return;
+    const s = this.pl, u = JD.util, lista = this.plantasFiltradas();
+    const grupos = this.gruposPlantas(lista);
+    alvo.innerHTML = !lista.length ? `<p class="sub" style="margin-top:14px">Nenhuma planta com esse filtro${s.busca ? " e essa busca" : ""}.</p>`
+      : grupos.map(([k, titulo, ps]) => `<section class="grupo-pl">
+        ${titulo ? `<div class="linha grupo-tit"><h3 class="cresce">${u.esc(titulo)} <span class="sub">(${ps.length})</span></h3>
+          <button class="btn mini sec" data-grupo="${u.esc(k)}">${s.sel ? (ps.every((p) => s.sel.has(p.id)) ? "Desmarcar" : "Marcar todas") : "Selecionar"}</button></div>` : ""}
+        ${ps.map((p) => this.cartaoPlanta(p)).join("")}</section>`).join("");
+    alvo.querySelectorAll(".pcard").forEach((el) => (el.onclick = () => {
+      const id = el.dataset.id;
+      if (!s.sel) return this.modalPlanta(id);
+      s.sel.has(id) ? s.sel.delete(id) : s.sel.add(id);
+      this.desenharListaPlantas();
+    }));
+    alvo.querySelectorAll("[data-grupo]").forEach((b) => (b.onclick = () => {
+      const ps = grupos.find((g) => g[0] === b.dataset.grupo)?.[2] || [];
+      if (!s.sel) { s.sel = new Set(ps.map((p) => p.id)); return this.tela_plantas(); }
+      const todas = ps.every((p) => s.sel.has(p.id));
+      ps.forEach((p) => (todas ? s.sel.delete(p.id) : s.sel.add(p.id)));
+      this.desenharListaPlantas();
+    }));
+    this.desenharBarraSel(lista);
+  },
+
+  cartaoPlanta(p) {
+    const u = JD.util, c = p._calc || {}, s = this.pl, esp = this.especieDa(p);
+    const mesmoNome = JD.busca?.norm ? JD.busca.norm(esp.nome || "") === JD.busca.norm(p.apelido || "") : esp.nome === p.apelido;
+    const linha2 = [!mesmoNome && esp.nome, s.agrupar !== "local" && p.ambienteId && this.nomeAmbiente(p.ambienteId)].filter(Boolean).map(u.esc).join(" · ");
+    const marcado = s.sel?.has(p.id);
+    const quando = (t) => (t === "rega" ? c.regaPendente : c.aduboPendente) ? "sem registro" : this.quandoCuidado(c, t);
+    const hoje = u.hoje();
+    const nAlerta = (c.alertas || []).length + this.tarefasDiagnostico().filter((t) => t.p.id === p.id).length;
+    return `<div class="card pcard ${marcado ? "marcado" : ""}" data-id="${p.id}" role="button" tabindex="0" ${s.sel ? `aria-pressed="${!!marcado}"` : ""}>
+      <div class="pcard-foto">${this.thumb(p)}${s.sel ? `<i class="check" aria-hidden="true">${marcado ? "✓" : ""}</i>` : ""}</div>
+      <div class="cresce">
+        <b class="pnome">${u.esc(p.apelido)}</b>
+        ${linha2 ? `<span class="sub plinha2">${linha2}</span>` : ""}
+        <div class="ptags"><span class="tag agua ${c.proxima && c.proxima <= hoje && !c.regaPendente ? "urgente" : ""}">💧 ${quando("rega")}</span><span class="tag adubo">🧪 ${quando("adubo")}</span>${nAlerta ? `<span class="tag alerta">⚠️ ${nAlerta}</span>` : ""}${this.tagDiag(p)}</div>
+        <div class="saude" title="Saúde ${p.saude ?? 80}/100"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div>
+      </div>
+    </div>`;
+  },
+
+  desenharBarraSel(lista) {
+    const barra = this.$("#pl-barra"), s = this.pl;
+    if (!barra) return;
+    barra.hidden = !s.sel;
+    if (!s.sel) return;
+    const n = s.sel.size;
+    barra.innerHTML = `<div class="linha"><b class="cresce">${n} selecionada(s)</b>
+        <button class="btn mini sec" id="sel-todas">${lista.every((p) => s.sel.has(p.id)) && lista.length ? "Limpar" : `Todas (${lista.length})`}</button></div>
+      <div class="barra-acoes">
+        <button class="btn mini" data-acao="rega" ${n ? "" : "disabled"}>💧 Reguei</button>
+        <button class="btn mini sec" data-acao="adubo" ${n ? "" : "disabled"}>🧪 Adubei</button>
+        <button class="btn mini sec" data-acao="poda" ${n ? "" : "disabled"}>✂️ Podei</button>
+        <button class="btn mini sec" data-acao="mover" ${n ? "" : "disabled"}>📍 Mover</button>
+      </div>`;
+    barra.querySelector("#sel-todas").onclick = () => {
+      if (lista.length && lista.every((p) => s.sel.has(p.id))) s.sel.clear(); else lista.forEach((p) => s.sel.add(p.id));
+      this.desenharListaPlantas();
+    };
+    barra.querySelectorAll("[data-acao]").forEach((b) => (b.onclick = async () => {
+      const ids = [...s.sel], acao = b.dataset.acao;
+      if (acao === "mover") return this.modalMoverPlantas(ids);
+      s.sel = null; this.tela_plantas();
+      await this.registrarLote(ids, acao);
+    }));
+  },
+
+  modalMoverPlantas(ids) {
+    const u = JD.util;
+    this.modal(`<h2>📍 Mover ${ids.length} planta(s)</h2><p class="sub">Para qual ambiente?</p>
+      <div class="lista-escolha">${[...this.dados.ambientes.map((a) => [a.id, a.nome]), ["", "Sem ambiente"]].map(([id, nome]) =>
+        `<button class="btn sec larga" data-amb="${u.esc(id)}">${u.esc(nome)}</button>`).join("")}</div>
+      <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button></div>`);
+    this.$("#modal-corpo").querySelectorAll("[data-amb]").forEach((b) => (b.onclick = async () => {
+      const amb = b.dataset.amb || null, antes = [], eventos = [];
+      for (const id of ids) {
+        const p = this.dados.plantas.find((x) => x.id === id);
+        if (!p || (p.ambienteId || null) === amb) continue;
+        antes.push(this.limpa(p));
+        p.ambienteId = amb; delete p.pos;
+        await JD.db.salvar("plantas", this.limpa(p));
+        const ev = { id: u.id(), plantaId: id, tipo: "mudanca", data: u.hoje(), detalhe: `mudou para ${this.nomeAmbiente(amb)}` };
+        await JD.db.salvar("eventos", ev); eventos.push(ev.id);
+      }
+      this.fechar(); this.pl.sel = null; this.tela_plantas();
+      await this.depoisDeRegistrar({ eventos, plantas: antes }, `📍 ${antes.length} planta(s) em ${this.nomeAmbiente(amb)}`);
+    }));
   },
 
   modal(html) {
+    this._fichaAberta = null;
     const corpo = this.$("#modal-corpo"); corpo.innerHTML = html; delete corpo.dataset.autosalva; this._modalSujo = false;
     const m = this.$("#modal"); m.style.transition = ""; m.style.transform = "";
     if (!m.open) m.showModal();
@@ -875,7 +1163,7 @@ JD.app = {
     const hist = this.dados.eventos.filter((e) => e.plantaId === id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
     const nChat = this.mensagensChat(id).length;
     const fotosNovas = this.fotosSemDiagnostico(p);
-    const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍" };
+    const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍", cuidado: "✅" };
     const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
     const luzP = JD.sol.naPlanta(p, amb, this.perfil.local);
     const fotos = this.fotosDe(p);
@@ -891,12 +1179,12 @@ JD.app = {
         <div class="tile"><span>Próximo adubo</span><b>🧪 ${c.aduboPendente ? "pendente" : u.dataBR(c.proximoAdubo)}</b>
           <small>${c.aduboPendente ? "nenhuma adubação registrada" : `último ${u.dataBR(c.ultimoAdubo)} · a cada ~${c.intAdubo} dias${c.crescendo ? "" : " (inverno)"}`}</small></div>
       </div>
-      <p class="sub" style="margin-top:6px">✂️ Poda: ${c.ultimaPoda ? "última em " + u.dataBR(c.ultimaPoda) : "pendente (nenhuma registrada)"}</p>
+      ${c.ultimaPoda ? `<p class="sub" style="margin-top:6px">✂️ Última poda em ${u.dataBR(c.ultimaPoda)}</p>` : ""}
       ${(c.alertas || []).length ? `<div class="card"><b>⚠️ Alertas</b><ul class="lista">${c.alertas.map((a) => `<li>${u.esc(a)}</li>`).join("")}</ul></div>` : ""}
 
       <p class="sub" style="margin-top:12px">Registrar o que você fez hoje:</p>
       <div class="acoes" style="justify-content:flex-start;margin-top:4px">
-        ${["rega", "adubo", "poda", "replantio"].map((t) => `<button class="btn mini sec" onclick="JD.app.registrar('${id}','${t}').then(()=>JD.app.modalPlanta('${id}'))">${icone[t]} ${feito[t]}</button>`).join("")}
+        ${["rega", "adubo", "poda", "replantio"].map((t) => `<button class="btn mini sec" onclick="JD.app.registrar('${id}','${t}')">${icone[t]} ${feito[t]}</button>`).join("")}
       </div>
       <div class="acoes" style="justify-content:flex-start;margin-top:4px">
         <button class="btn mini" onclick="JD.app.modalDiagnostico('${id}')">🩺 Diagnóstico com fotos</button>
@@ -926,6 +1214,7 @@ JD.app = {
 
       <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn sec" onclick="JD.app.modalEditarPlanta('${id}')">✏️ Editar dados</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
+    this._fichaAberta = id;
     this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
     if (!p.ficha && esp.cient) this.fichaDa(p).then((f) => {
       const alvo = this.$("#pl-ficha");
@@ -1215,7 +1504,7 @@ JD.app = {
           <div class="diag-prob-tit"><b>${i + 1}. ${u.esc(x.titulo)}</b><span class="tag">${grav[x.gravidade] || ""}</span></div>
           <p><span class="diag-rot">👁️ Sinal</span> ${u.esc(x.sinal)}${x.base ? ` <small class="sub">(${u.esc(x.base)})</small>` : ""}</p>
           <p><span class="diag-rot">🔎 Causa</span> ${u.esc(x.causa)} <small class="sub">(${certeza[x.certeza] || "certeza ?"})</small></p>
-          <p class="diag-acao"><span class="diag-rot">✅ Fazer</span> ${u.esc(x.acao)} <span class="tag quando-${(x.quando || "").replace(/\s/g, "-")}">${u.esc(x.quando || "")}</span></p>
+          <p class="diag-acao"><span class="diag-rot">✅ Fazer</span> ${u.esc(x.acao)} <span class="tag quando-${(x.quando || "").replace(/\s/g, "-")}">${u.esc(x.quando || "")}</span>${(d.feitas || []).includes(d.problemas.indexOf(x)) ? `<span class="tag feito">✓ feito</span>` : ""}</p>
           <button class="diag-perguntar" onclick="JD.app.modalChat('${p.id}', { data: '${d.data}', item: ${d.problemas.indexOf(x)} })">💬 Perguntar sobre isto</button>
         </div>`).join("")}`
         : `<p class="diag-ok">✅ Nenhum problema visível agora.</p>`}

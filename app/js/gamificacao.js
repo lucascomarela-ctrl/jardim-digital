@@ -21,7 +21,7 @@ JD.game = {
     return { n, nome: this.NIVEIS[n], noNivel: xp - base, precisa: falta, pct: Math.min(100, ((xp - base) / falta) * 100) };
   },
 
-  async ganhar(tipo, perfil) {
+  async ganhar(tipo, perfil, silencioso = false) {
     const pontos = this.XP[tipo] || 5;
     const antes = this.nivel(perfil.xp || 0).n;
     perfil.xp = (perfil.xp || 0) + pontos;
@@ -29,7 +29,8 @@ JD.game = {
     perfil.contagem[tipo] = (perfil.contagem[tipo] || 0) + 1;
     const depois = this.nivel(perfil.xp);
     await JD.db.gravar("perfil", perfil);
-    JD.util.toast(depois.n > antes ? `🎉 Subiu para ${depois.nome}!` : `+${pontos} XP`);
+    if (!silencioso) JD.util.toast(depois.n > antes ? `🎉 Subiu para ${depois.nome}!` : `+${pontos} XP`);
+    return { pontos, subiu: depois.n > antes ? depois.nome : null };
   },
 
   // Sequência: dias seguidos sem nenhuma tarefa atrasada no fim do dia

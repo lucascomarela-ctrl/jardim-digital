@@ -15,7 +15,10 @@
 - [x] Chat que edita os dados da planta pelo pedido, com Desfazer (12/12/2026).
 - [x] Botão "Nova" flutuante na aba Plantas, visível em qualquer ponto da lista (12/12/2026).
 - [x] App se atualiza sozinho a cada publicação; versão visível em Ajustes (12/12/2026).
-- [ ] Ações do diagnóstico virarem tarefas na agenda e ajustarem rega e alertas.
+- [x] Ações do diagnóstico viram tarefas no Hoje, com Feito e Desfazer (12/12/2026). Falta ajustar a rega pelo diagnóstico.
+- [x] Ponto de partida da agenda por cômodo, Hoje agrupado por cômodo e Desfazer em todo registro (12/12/2026).
+- [x] Plantas com busca, filtros, agrupamento por local, rega e adubo e ações em lote (12/12/2026).
+- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: Hoje enxuto e datas por botões; "Ainda úmida, adiar" que aprende o intervalo; ficha com um botão Examinar; cadastro curto; linha do tempo de fotos; quatro abas; foto rápida que reconhece a planta; notificação diária.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
