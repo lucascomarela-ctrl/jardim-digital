@@ -164,7 +164,8 @@ JD.app = {
   },
 
   // Foto + localização + direção da câmera. aoEscolher(img, geo): geo pode ser null.
-  previewFoto(id, aoEscolher, comGeo = true) {
+  // multi = true: o campo continua ativo para mais fotos (quem chama mostra as miniaturas)
+  previewFoto(id, aoEscolher, comGeo = true, multi = false) {
     if (!comGeo) {
       this.$("#" + id).addEventListener("change", async () => { const img = await this.lerFoto(id); this.$(`#${id}-alvo`).innerHTML = `<img src="${img}" alt="">`; aoEscolher && aoEscolher(img, null); });
       return;
@@ -195,6 +196,7 @@ JD.app = {
       const arquivo = this.$("#" + id).files[0];
       const img = await this.lerFoto(id);
       const geo = await S.daFoto(arquivo, noToque, local);
+      if (multi) { this.$("#" + id).value = ""; aoEscolher && aoEscolher(img, geo); return; }
       pronto = true;
       this.$(`#${id}-alvo`).innerHTML = `<img src="${img}" alt="">`;
       const el = this.$(`#${id}-geo`);
@@ -231,7 +233,7 @@ JD.app = {
   },
 
   // ---------- Várias fotos (planta e ambiente) ----------
-  TIPOS_FOTO_PLANTA: [["inteira", "🪴 Planta inteira", "a planta toda, com o vaso"], ["folhas", "🔍 Folhas de perto", "frente e verso, manchas, pontas"],
+  TIPOS_FOTO_PLANTA: [["inteira", "🪴 Planta inteira", "a planta toda, com o vaso"], ["folhas", "🔍 Folhas de perto", "frente e verso, manchas, pontas. Pode tirar várias", 6],
     ["local", "🌤️ Local e luz", "panorâmica mostrando onde ela fica e de onde vem a luz"]],
   TIPOS_FOTO_AMBIENTE: [["geral", "🏠 Visão geral", "de um canto, pegando o máximo do espaço"], ["janela", "🪟 Janela ou entrada de luz", "aponte para a janela, de dentro"],
     ["parede", "🧱 Outra parede ou canto", "o lado que não apareceu"], ["piso", "⬇️ Piso e plantas", "onde as plantas ficam"]],
@@ -243,17 +245,44 @@ JD.app = {
     return o.foto ? [{ id: "antiga", img: o.foto, tipo: tipoPadrao, geo: o.fotoGeo || null, data: o.criadoEm || null }] : [];
   },
 
-  // Campos de foto, um por tipo. Devolve um objeto que vai sendo preenchido: { tipo: { img, geo } }
+  // Campos de foto, um por tipo. O 4º item do tipo (ex.: 6 em "folhas") faz o campo aceitar várias fotos,
+  // com miniaturas e botão de remover. Devolve um objeto que vai sendo preenchido:
+  // { tipo: { img, geo } } ou, no campo de várias fotos, { tipo: [{ id, img, geo }] }
   slotsFotos(prefixo, tipos) {
-    return `<div class="slots">${tipos.map(([t, rot, dica]) => `<div class="slot"><b>${rot}</b><small class="sub">${dica}</small>
+    return `<div class="slots">${tipos.map(([t, rot, dica, max]) => `<div class="slot"><b>${rot}</b><small class="sub">${dica}</small>
+      ${max ? `<div class="miniaturas" id="${prefixo}-${t}-mini"></div>` : ""}
       ${this.campoFoto(`${prefixo}-${t}`, "📷 Fotografar")}</div>`).join("")}</div>`;
   },
   ligarSlots(prefixo, tipos, aoMudar) {
     const coleta = {};
-    for (const [t] of tipos) this.previewFoto(`${prefixo}-${t}`, (img, geo) => { coleta[t] = { img, geo }; aoMudar && aoMudar(t, coleta); });
+    for (const [t, , , max] of tipos) {
+      const id = `${prefixo}-${t}`;
+      if (!max) { this.previewFoto(id, (img, geo) => { coleta[t] = { img, geo }; aoMudar && aoMudar(t, coleta); }); continue; }
+      const desenhar = () => {
+        const lista = coleta[t] || [], alvo = this.$(`#${id}-alvo`), mini = this.$(`#${id}-mini`), cheio = lista.length >= max;
+        if (!alvo || !mini) return;
+        mini.innerHTML = lista.map((f) => `<div class="mfoto"><img src="${f.img}" alt="">${f.geo?.rumo != null ? `<span>🧭 ${JD.sol.ponto8(f.geo.rumo)}</span>` : ""}
+          <button type="button" class="mini-x" data-id="${f.id}" aria-label="Remover esta foto"><i>✕</i></button></div>`).join("");
+        mini.querySelectorAll(".mini-x").forEach((b) => (b.onclick = () => {
+          coleta[t] = (coleta[t] || []).filter((f) => f.id !== b.dataset.id);
+          if (!coleta[t].length) delete coleta[t];
+          desenhar(); aoMudar && aoMudar(t, coleta);
+        }));
+        alvo.querySelector("span").innerHTML = cheio ? `Limite de ${max} fotos. Remova uma para trocar.`
+          : lista.length ? `➕ Adicionar outra (${lista.length} de ${max})` : "📷 Fotografar";
+        alvo.classList.toggle("cheio", cheio);
+        alvo.querySelector("input").disabled = cheio;
+      };
+      this.previewFoto(id, (img, geo) => {
+        if ((coleta[t] || []).length >= max) return;
+        (coleta[t] = coleta[t] || []).push({ id: JD.util.id(), img, geo });
+        desenhar(); aoMudar && aoMudar(t, coleta);
+      }, true, true);
+    }
     return coleta;
   },
-  novasFotos: (coleta) => Object.entries(coleta).map(([tipo, f]) => ({ id: JD.util.id(), img: f.img, tipo, geo: f.geo || null, data: JD.util.hoje() })),
+  novasFotos: (coleta) => Object.entries(coleta).flatMap(([tipo, f]) => (Array.isArray(f) ? f : [f])
+    .map((x) => ({ id: JD.util.id(), img: x.img, tipo, geo: x.geo || null, data: JD.util.hoje() }))),
 
   galeria(fotos, dono) {
     if (!fotos.length) return `<p class="sub">Nenhuma foto ainda.</p>`;
@@ -292,12 +321,15 @@ JD.app = {
     o.fotoGeo = [...fs].reverse().find((f) => f.geo?.rumo != null)?.geo || capa?.geo || null;
   },
 
-  // Fotos para a IA: as novas primeiro, depois as guardadas mais recentes de cada tipo, até "max"
+  // Fotos para a IA, até "max": uma nova de cada tipo, depois as outras novas (ex.: mais folhas de perto),
+  // depois a guardada mais recente de cada tipo que ainda não entrou e, por fim, as demais guardadas
   fotosParaIA(guardadas, novas, max = 5) {
-    const lista = [...novas], tipos = new Set(novas.map((f) => f.tipo));
-    for (const f of [...guardadas].reverse()) if (lista.length < max && !tipos.has(f.tipo)) { lista.push(f); tipos.add(f.tipo); }
-    for (const f of [...guardadas].reverse()) if (lista.length < max && !lista.includes(f)) lista.push(f);
-    return lista.slice(0, max).map((f) => ({ imagem: f.img, tipo: f.tipo }));
+    const lista = [], tipos = new Set();
+    const umaPorTipo = (fs) => { for (const f of fs) if (lista.length < max && !tipos.has(f.tipo)) { lista.push(f); tipos.add(f.tipo); } };
+    const resto = (fs) => { for (const f of fs) if (lista.length < max && !lista.includes(f)) lista.push(f); };
+    const antigas = [...guardadas].reverse();
+    umaPorTipo(novas); resto(novas); umaPorTipo(antigas); resto(antigas);
+    return lista.map((f) => ({ imagem: f.img, tipo: f.tipo }));
   },
 
   // Texto do próximo cuidado: "pendente" quando nunca foi registrado
@@ -454,7 +486,7 @@ JD.app = {
   modalFotosPlanta(id) {
     const p = this.dados.plantas.find((x) => x.id === id);
     this.modal(`<h2>📷 Fotos de ${JD.util.esc(p.apelido)}</h2>
-      <p class="sub">Tire quantas quiser, uma por tipo de cada vez. Elas ficam na galeria e entram no diagnóstico.</p>
+      <p class="sub">Tire quantas quiser: folhas de perto aceitam várias de uma vez (até 6), os outros tipos uma por vez. A planta guarda as 12 mais recentes. Elas ficam na galeria e entram no diagnóstico.</p>
       ${this.slotsFotos("pf", this.TIPOS_FOTO_PLANTA)}
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button><button class="btn" id="pf-ok" disabled>Salvar fotos</button></div>`);
     const coleta = this.ligarSlots("pf", this.TIPOS_FOTO_PLANTA, () => (this.$("#pf-ok").disabled = false));
