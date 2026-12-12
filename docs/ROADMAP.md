@@ -30,6 +30,8 @@
 - [ ] Cruzar o sol da cena com cada planta (horas de sol no ponto exato, sombra das paredes).
 - [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D). A distância até a janela já calcula o sol que alcança a planta (12/12/2026); falta tirar essa distância da posição no 3D.
 
+- [x] Janelas fecham arrastando para baixo, com alça e aviso de dados não salvos (12/12/2026).
+
 ## v0.4 — conta e compartilhamento
 - [x] Login (Supabase Auth, e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos (04/12/2026).
 - [ ] Conta única com Treino e Prumo: entrar com Google e confirmação por e-mail. Código pronto (05/12/2026); falta ligar no painel do Supabase e o domínio para o e-mail (`docs/CONTA-UNICA.md`).
