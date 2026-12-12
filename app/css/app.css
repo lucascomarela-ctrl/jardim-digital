@@ -232,6 +232,14 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .esp-chip.buscar{flex-basis:100%;text-align:center}
 input[type=search]{-webkit-appearance:none;appearance:none}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+/* Cadastro: valores pré-preenchidos (sugestão) e campos que a IA está estimando pelas fotos */
+.np-sug{margin-top:10px}.np-sug:empty{display:none}
+.np-sug div{margin-top:4px}
+input.sugerido,select.sugerido{border-style:dashed;border-color:var(--acc);background:var(--acc-soft)}
+label.sugerido{color:var(--acc-tx)}
+.ia-pulsando{animation:ia-pulso 1.2s ease-in-out infinite}
+@keyframes ia-pulso{50%{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc-soft)}}
+@media (prefers-reduced-motion:reduce){.ia-pulsando{animation-duration:3s}}
 
 /* Diagnóstico organizado: veredito, problemas (sinal → causa → ação), local, o que está bem, riscos */
 .diag-topo{display:flex;gap:12px;align-items:flex-start;margin-top:10px}

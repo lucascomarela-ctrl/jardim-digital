@@ -7,6 +7,7 @@
 //   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
 //   POST /plantaCasa   { imagem, existentes } → cômodos da planta baixa (retângulos em metros), portas, janelas e norte
 //   POST /vistoria     { imagens [{ imagem, rumo }], tipo, outros } → uma leitura por parede: medidas, aberturas, móveis e para onde cada porta leva
+//   POST /estimarCadastro { imagens, ambientes, rumos? } → vaso, fonte de luz e distância, cômodo provável (pré-preenche o cadastro)
 //   POST /chat         { planta, mensagens, fotosPlanta? } → { texto } (conversa sobre uma planta, com fotos)
 // "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 12 no diagnóstico e 6 no ambiente.
 
@@ -105,6 +106,17 @@ const ESQUEMAS = {
     tipo: { type: "string", enum: ["mineral", "organico", "organomineral", "foliar", "desconhecido"] },
     doseRecomendada: str, frequencia: str, indicadoPara: lista, cuidados: lista,
   }),
+  // Cadastro de planta: o que dá para deduzir das fotos para pré-preencher vaso, luz e ambiente
+  estimarCadastro: S({
+    vasoDiametroCm: { type: "number", description: "diâmetro da boca do vaso em cm; 0 se não dá para ver o vaso" },
+    vasoMaterial: { type: "string", enum: ["plastico", "barro", "ceramica", "canteiro", "desconhecido"], description: "barro = terracota sem esmalte; ceramica = esmaltada; canteiro = plantada no chão ou jardineira de alvenaria" },
+    drenagem: { type: "string", enum: ["sim", "nao", "desconhecido"], description: "sim se há prato embaixo, furo visível ou vaso de barro comum; nao se é cachepô fechado sem furo" },
+    fonteLuz: { type: "string", enum: ["janela", "porta", "varanda", "artificial", "nenhuma_visivel"], description: "fonte de luz natural mais próxima da planta (porta = porta de vidro ou sacada); artificial só se não houver luz natural perto" },
+    distanciaM: { type: "number", description: "distância aproximada da planta até essa fonte, em metros; -1 se não dá para estimar" },
+    fonteNaFoto: { type: "string", enum: ["frente", "esquerda", "direita", "atras", "nao_aparece"], description: "onde fica a fonte de luz em relação a quem tirou a foto do local (frente = para onde a câmera aponta)" },
+    ambienteId: { type: "string", description: "id do cômodo da lista que combina com o que aparece nas fotos; vazio se nenhum combina ou não dá para saber" },
+    resumo: { type: "string", description: "uma frase curta dizendo o que foi visto" },
+  }),
   ambiente: S({
     tipo: str, interno: { type: "boolean" },
     luz: { type: "string", enum: ["sombra", "meia-sombra", "luz indireta", "sol pleno"] },
@@ -177,6 +189,14 @@ const PROMPTS = {
     (b.nomePopular ? ` (conhecida como ${b.nomePopular})` : "") +
     ` para cultivo doméstico. Intervalos em dias para clima ameno; textos curtos, em português do Brasil. ` +
     `Em "forma", escolha o formato visual que mais lembra a planta em vaso (usado para desenhar a miniatura 3D).`,
+  estimarCadastro: (b) =>
+    `A pessoa está cadastrando uma planta de vaso e mandou estas fotos (planta inteira e, se houver, o local onde ela fica). ` +
+    `Estime pelo que aparece: o vaso (diâmetro da boca em cm, comparando com folhas, piso, rodapé, tomadas e móveis; material; se drena), ` +
+    `a fonte de luz natural mais próxima da planta, a distância aproximada até ela e onde ela fica em relação à câmera na foto do local. ` +
+    `Escolha o cômodo da lista abaixo que combina com o que se vê (piso, móveis, janelas, tipo de cômodo); deixe vazio se não tiver segurança.\n` +
+    `Cômodos já cadastrados: ${JSON.stringify((b.ambientes || []).slice(0, 20)).slice(0, 3000)}\n` +
+    (b.rumos ? `Direção da câmera em cada foto (graus a partir do norte verdadeiro): ${JSON.stringify(b.rumos).slice(0, 300)}\n` : "") +
+    `Se uma foto foi tirada à noite, a claridade dela vem de lâmpada: não confunda com luz natural. Não invente: use "desconhecido", 0, -1 ou vazio quando não der para ver. Português do Brasil.`,
   diagnostico: (b) =>
     `Você é agrônomo. Avalie a saúde desta planta pelas fotos (podem ser várias: planta inteira, folhas de perto, local e iluminação). ` +
     `Use os detalhes das folhas para sinais de praga, doença ou falta de nutriente, e as fotos do local para julgar luz e exposição.\n` +
@@ -212,7 +232,7 @@ const PROMPTS = {
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
 const LUZ_FOTO = { dia: "com luz do dia", "crepúsculo": "no crepúsculo (pouca luz natural, provável luz artificial)", noite: "à noite (luz artificial ou flash)" };
-const MAX_IMAGENS = { diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
+const MAX_IMAGENS = { estimarCadastro: 3, diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });

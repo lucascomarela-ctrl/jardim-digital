@@ -594,6 +594,7 @@ JD.app = {
       <div id="np-id" class="sub" style="margin-top:8px" aria-live="polite">${JD.ia.demo() ? "Modo demo: a identificação é simulada até você ligar a IA em ⚙️." : ""}</div>
       ${this.campoEspecie("np")}
       <label>Apelido<div class="campo-ia" id="np-nome-box"><input id="np-nome" placeholder="ex.: Costela da sala">${carregando("Preenchendo pela foto…")}</div></label>
+      <div id="np-sug" class="sub np-sug" aria-live="polite"></div>
       <label>Ambiente<select id="np-amb">${this.opcoesAmbientes()}</select></label>
       ${this.campoFonteLuz("np")}
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
@@ -606,9 +607,114 @@ JD.app = {
       <p class="erro-form" id="np-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
-    const coleta = this.ligarSlots("np", extras, (t) => { if (t === "folhas") agendar(); });
+    const coleta = this.ligarSlots("np", extras, (t) => { if (t === "folhas") agendar(); if (t === "local") agendarEst(); });
     const prevNp = this.ligarFonteLuz("np", {}, () => this.dados.ambientes.find((a) => a.id === this.$("#np-amb").value));
     this.$("#np-amb").addEventListener("change", () => prevNp(false));
+
+    // ---------- Pré-preenchimento: pelas outras plantas e pelas fotos ----------
+    // Valor sugerido fica com borda tracejada; o campo que a pessoa mexe não é mais trocado.
+    // As fotos valem mais que as outras plantas (falam desta planta), e o digitado vale mais que tudo.
+    const CAMPOS = ["np-amb", "np-fl-tipo", "np-fl-dist", "np-fl-lado", "np-diam", "np-mat", "np-dren"];
+    const PADRAO = { "np-amb": "", "np-fl-tipo": "", "np-fl-dist": "", "np-fl-lado": "", "np-diam": "20", "np-mat": "plastico", "np-dren": true };
+    const tocado = new Set(), origem = {};
+    const alvoVisual = (id) => { const el = this.$("#" + id); return el?.type === "checkbox" ? el.closest("label") : el; };
+    const marcar = (id, on) => alvoVisual(id)?.classList.toggle("sugerido", on);
+    const pulsar = (on) => CAMPOS.forEach((id) => alvoVisual(id)?.classList.toggle("ia-pulsando", on && !tocado.has(id)));
+    const mostrarOrigem = (extra = "") => {
+      const el = this.$("#np-sug"); if (!el) return;
+      const fontes = new Set(CAMPOS.filter((id) => origem[id] && !tocado.has(id)).map((id) => origem[id]));
+      const de = [fontes.has("fotos") && "pelas fotos", fontes.has("plantas") && "pelas suas outras plantas"].filter(Boolean).join(" e ");
+      el.innerHTML = (de ? `✨ Os campos com borda tracejada foram sugeridos ${de}. Confira e mude se precisar.` : "") + extra;
+    };
+    const sugerir = (id, valor, fonte) => {
+      const el = this.$("#" + id);
+      if (!el || tocado.has(id) || valor == null || valor === "") return false;
+      if (fonte === "plantas" && origem[id] === "fotos") return false;
+      if (el.type === "checkbox") el.checked = !!valor;
+      else { el.value = valor; if (el.tagName === "SELECT" && el.value !== String(valor)) { el.value = PADRAO[id]; return false; } }
+      origem[id] = fonte; marcar(id, true);
+      return true;
+    };
+    const limpar = (id) => {
+      const el = this.$("#" + id); if (!el || tocado.has(id) || !origem[id]) return;
+      if (el.type === "checkbox") el.checked = PADRAO[id]; else el.value = PADRAO[id];
+      delete origem[id]; marcar(id, false);
+    };
+    for (const id of CAMPOS) {
+      const tocar = () => { tocado.add(id); marcar(id, false); alvoVisual(id)?.classList.remove("ia-pulsando"); mostrarOrigem(); };
+      this.$("#" + id).addEventListener("input", tocar);
+      this.$("#" + id).addEventListener("change", tocar);
+    }
+    // Os atalhos de distância (30 cm, 1 m…) também contam como escolha da pessoa
+    this.$("#np-fl-dist").closest(".fonte-luz").addEventListener("click", (ev) => {
+      if (!ev.target.closest(".chip")) return;
+      tocado.add("np-fl-dist"); marcar("np-fl-dist", false);
+      if (!origem["np-fl-tipo"]) marcar("np-fl-tipo", false);
+      mostrarOrigem();
+    });
+    const moda = (xs) => {
+      const c = new Map(); let m = null, n = 0;
+      for (const x of xs) { if (x == null || x === "") continue; const k = String(x), v = (c.get(k) || 0) + 1; c.set(k, v); if (v > n) { n = v; m = x; } }
+      return m;
+    };
+    // Luz: o que as plantas do mesmo cômodo já têm (fonte e lado mais comuns, distância do meio)
+    const sugerirLuzVizinhas = () => {
+      for (const id of ["np-fl-tipo", "np-fl-dist", "np-fl-lado"]) if (origem[id] === "plantas") limpar(id);
+      const amb = this.$("#np-amb").value;
+      const viz = amb ? this.dados.plantas.filter((p) => p.ambienteId === amb && p.fonteLuz) : [];
+      if (viz.length) {
+        sugerir("np-fl-tipo", moda(viz.map((p) => p.fonteLuz.tipo)), "plantas");
+        const ds = viz.map((p) => p.fonteLuz.distanciaM).filter((d) => d != null).sort((a, b) => a - b);
+        if (ds.length) sugerir("np-fl-dist", JD.util.metros(ds[Math.floor(ds.length / 2)]), "plantas");
+        sugerir("np-fl-lado", moda(viz.map((p) => p.fonteLuz.lado)), "plantas");
+      }
+      prevNp(false); mostrarOrigem();
+    };
+    this.$("#np-amb").addEventListener("change", sugerirLuzVizinhas);
+    // Outras plantas: cômodo da última cadastrada e o vaso mais usado
+    const outras = [...this.dados.plantas].sort((a, b) => (b._t || 0) - (a._t || 0) || String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+    if (outras.length) {
+      sugerir("np-amb", outras.find((p) => p.ambienteId && this.dados.ambientes.some((a) => a.id === p.ambienteId))?.ambienteId, "plantas");
+      sugerir("np-diam", moda(outras.map((p) => p.vaso?.diametroCm)), "plantas");
+      sugerir("np-mat", moda(outras.map((p) => p.vaso?.material)), "plantas");
+      const dren = moda(outras.map((p) => (p.vaso ? (p.vaso.drenagem ? "sim" : "nao") : null)));
+      if (dren) sugerir("np-dren", dren === "sim", "plantas");
+      sugerirLuzVizinhas();
+    }
+    // Fotos: a IA olha a planta inteira e o local (até 3 fotos pequenas) e estima vaso, luz e cômodo
+    let seqEst = 0, tempoEst = null;
+    const estimar = async () => {
+      const fotos = [["inteira", coleta.inteira], ["local", coleta.local], ["folhas", (coleta.folhas || [])[0]]].filter(([, f]) => f).slice(0, 3);
+      if (!fotos.length || !this.$("#np-sug")) return;
+      const minha = ++seqEst;
+      mostrarOrigem(`<div><i class="giro"></i> Estimando ambiente, luz e vaso pelas fotos…</div>`); pulsar(true);
+      let extra = "";
+      try {
+        const imagens = [];
+        for (const [tipo, f] of fotos) imagens.push({ imagem: await JD.ia.reduzirDataUrl(f.img, 800), tipo, ...this.condicaoFoto({ geo: f.geo, hora: new Date().toISOString() }) });
+        const ambs = this.dados.ambientes.map((a) => ({ id: a.id, nome: a.nome, tipo: a.tipo, interno: a.interno, luz: a.luz, janelaVoltadaPara: a.orientacao }));
+        const rumos = fotos.map(([tipo, f], i) => (f.geo?.rumo != null ? { foto: i + 1, tipo, rumo: f.geo.rumo } : null)).filter(Boolean);
+        const r = await Promise.race([JD.ia.estimarCadastro(imagens, ambs, rumos.length ? rumos : null), new Promise((_, nao) => setTimeout(() => nao(new Error("demorou demais")), 40000))]);
+        if (minha !== seqEst || !this.$("#np-sug")) return;
+        if (r.ambienteId && this.dados.ambientes.some((a) => a.id === r.ambienteId) && sugerir("np-amb", r.ambienteId, "fotos")) sugerirLuzVizinhas();
+        if (r.fonteLuz && r.fonteLuz !== "nenhuma_visivel") sugerir("np-fl-tipo", r.fonteLuz, "fotos");
+        if (r.distanciaM > 0) sugerir("np-fl-dist", JD.util.metros(Math.round(r.distanciaM * 10) / 10), "fotos");
+        // Para onde a abertura está voltada: rumo da foto do local + onde a luz aparece nela
+        const giro = { frente: 0, direita: 90, atras: 180, esquerda: 270 }[r.fonteNaFoto], rumoLocal = coleta.local?.geo?.rumo;
+        if (giro != null && rumoLocal != null && r.fonteLuz !== "artificial") sugerir("np-fl-lado", JD.sol.ponto8(rumoLocal + giro), "fotos");
+        if (r.vasoDiametroCm > 0) sugerir("np-diam", Math.round(r.vasoDiametroCm), "fotos");
+        if (r.vasoMaterial && r.vasoMaterial !== "desconhecido") sugerir("np-mat", r.vasoMaterial, "fotos");
+        if (r.drenagem === "sim" || r.drenagem === "nao") sugerir("np-dren", r.drenagem === "sim", "fotos");
+        prevNp(false);
+        if (r.resumo) extra = `<div>📷 ${JD.util.esc(r.resumo)}${r.demo ? " · demo" : ""}</div>`;
+      } catch (e) {
+        console.warn("Estimativa pelas fotos falhou", e);
+        if (minha === seqEst) extra = `<div>Não consegui estimar pelas fotos agora. Preencha o que souber.</div>`;
+      } finally {
+        if (minha === seqEst) { pulsar(false); mostrarOrigem(extra); }
+      }
+    };
+    const agendarEst = () => { clearTimeout(tempoEst); tempoEst = setTimeout(estimar, 1200); };
     // Identificação pela planta inteira e pelas folhas de perto (até 5 fotos; o servidor junta Pl@ntNet e a leitura da IA).
     // Folha nova refaz a consulta, a não ser que a pessoa já tenha escolhido a espécie no campo.
     let identificando = false, espManual = false, nomeAuto = "", seq = 0, tempo = null, preFicha = null;
@@ -647,7 +753,7 @@ JD.app = {
       }
     };
     const agendar = () => { clearTimeout(tempo); tempo = setTimeout(identificar, 900); };
-    this.previewFoto("np-foto", (img, geo) => { coleta.inteira = { img, geo }; clearTimeout(tempo); identificar(); });
+    this.previewFoto("np-foto", (img, geo) => { coleta.inteira = { img, geo }; clearTimeout(tempo); identificar(); agendarEst(); });
     this.$("#np-ok").onclick = async () => {
       const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
       if (btn.disabled) return;
