@@ -556,7 +556,8 @@ JD.app = {
       const partes = [];
       if (g?.rumo != null) partes.push(`<span class="rosa" style="transform:rotate(${g.rumo}deg)">⬆️</span> Câmera para <b>${JD.sol.ponto8(g.rumo)}</b> (${g.rumo}°)`);
       else if (S.permissao === "pedir") partes.push(`<button class="btn mini sec" id="${id}-bus">🧭 Ativar bússola</button>`);
-      else if (S.permissao === "negada") partes.push("🧭 Bússola sem permissão. Libere os sensores de movimento nas permissões do site (no iPhone: Ajustes › Apps › Safari › Movimento e orientação)");
+      // A explicação longa só no primeiro campo de foto da janela; nos outros, o aviso curto
+      else if (S.permissao === "negada") partes.push(this.$("#modal-corpo .geo-vivo") === el ? "🧭 Bússola sem permissão. Libere os sensores de movimento nas permissões do site (no iPhone: Ajustes › Apps › Safari › Movimento e orientação)" : "🧭 Bússola sem permissão");
       else if (S.permissao === "sem-sensor") partes.push("🧭 Sem bússola neste aparelho");
       else partes.push("🧭 Lendo a bússola…");
       partes.push(g?.lat != null ? (g.fonte === "cidade" ? "📍 local aproximado (cidade)" : `📍 GPS ±${g.precisaoM} m`) : "📍 buscando GPS…");
@@ -909,11 +910,13 @@ JD.app = {
       ${this.campoEspecie("np")}
       <label>Apelido<div class="campo-ia" id="np-nome-box"><input id="np-nome" placeholder="ex.: Costela da sala">${carregando("Preenchendo pela foto…")}</div></label>
       <div id="np-sug" class="sub np-sug" aria-live="polite"></div>
+      <details class="ficha-det np-det" id="np-det"><summary><span><b>📍 Local e vaso</b><br><small class="sub" id="np-resumo">sugeridos pelas fotos e pelas outras plantas</small></span></summary>
       <label>Ambiente<select id="np-amb">${this.opcoesAmbientes()}</select></label>
       ${this.campoFonteLuz("np")}
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
         <label>Material<select id="np-mat"><option value="plastico">Plástico</option><option value="barro">Barro</option><option value="ceramica">Cerâmica</option><option value="canteiro">Canteiro</option></select></label></div>
       <label><input type="checkbox" id="np-dren" checked style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
+      </details>
       <p class="sub" style="margin-top:12px">Já cuidou dela? Toque numa opção. Sem resposta, ela entra no "Ponto de partida" do Hoje.</p>
       ${this.campoDataCuidado("np-rega", "💧 Última rega", "rega")}
       ${this.campoDataCuidado("np-adubo", "🧪 Último adubo", "adubo")}
@@ -935,11 +938,22 @@ JD.app = {
     const alvoVisual = (id) => { const el = this.$("#" + id); return el?.type === "checkbox" ? el.closest("label") : el; };
     const marcar = (id, on) => alvoVisual(id)?.classList.toggle("sugerido", on);
     const pulsar = (on) => CAMPOS.forEach((id) => alvoVisual(id)?.classList.toggle("ia-pulsando", on && !tocado.has(id)));
+    // Resumo de uma linha do que está dentro de "Local e vaso" (o bloco fica fechado; toque para conferir)
+    const resumoNp = () => {
+      const el = this.$("#np-resumo"); if (!el) return;
+      const txt = (id) => { const s = this.$("#" + id); return s?.tagName === "SELECT" ? (s.value ? s.selectedOptions[0]?.textContent.trim() : "") : (s?.value || "").trim(); };
+      const fl = this.$("#np-fl-tipo")?.value ? [txt("np-fl-tipo").replace(/^\S+\s/, ""), txt("np-fl-dist") && "a " + txt("np-fl-dist")].filter(Boolean).join(" ") : "";
+      el.textContent = [txt("np-amb") || "sem ambiente", fl, `vaso ${txt("np-diam") || "?"} cm, ${txt("np-mat").toLowerCase()}${this.$("#np-dren")?.checked ? "" : ", sem furo"}`].filter(Boolean).join(" · ");
+    };
+    this.$("#np-det").addEventListener("input", () => setTimeout(resumoNp));
+    this.$("#np-det").addEventListener("change", () => setTimeout(resumoNp));
+    this.$("#np-det").addEventListener("click", () => setTimeout(resumoNp, 50));
     const mostrarOrigem = (extra = "") => {
+      resumoNp();
       const el = this.$("#np-sug"); if (!el) return;
       const fontes = new Set(CAMPOS.filter((id) => origem[id] && !tocado.has(id)).map((id) => origem[id]));
       const de = [fontes.has("fotos") && "pelas fotos", fontes.has("plantas") && "pelas suas outras plantas"].filter(Boolean).join(" e ");
-      el.innerHTML = (de ? `✨ Os campos com borda tracejada foram sugeridos ${de}. Confira e mude se precisar.` : "") + extra;
+      el.innerHTML = (de ? `✨ Local e vaso sugeridos ${de}. Toque em "Local e vaso" para conferir; os campos sugeridos têm borda tracejada.` : "") + extra;
     };
     const sugerir = (id, valor, fonte) => {
       const el = this.$("#" + id);
@@ -1085,7 +1099,13 @@ JD.app = {
       const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
       if (btn.disabled) return;
       erroEl.textContent = "";
-      if (identificando) { erroEl.textContent = "Aguarde a identificação pela foto terminar (ou busque a espécie pelo nome)."; return; }
+      // Identificação em andamento: espera ela terminar (até 45 s) e salva sozinho, sem pedir para tocar de novo
+      if (identificando) {
+        btn.disabled = true; btn.textContent = "Identificando…";
+        for (let k = 0; k < 90 && identificando; k++) await new Promise((ok) => setTimeout(ok, 500));
+        btn.disabled = false; btn.textContent = "Salvar";
+        if (!this.$("#np-ok")) return;
+      }
       // O iPhone ignora o "max" do campo de data: confere aqui
       const datas = { rega: this.$("#np-rega").value, adubo: this.$("#np-adubo").value };
       const fonteLuz = this.lerFonteLuz("np");
