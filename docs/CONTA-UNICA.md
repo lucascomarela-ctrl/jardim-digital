@@ -16,6 +16,9 @@ Um login só abre os três apps. Quem guarda as contas é o **Supabase Auth do p
   com link e a conta só entra depois do clique. Sem a variável, segue como era (conta criada já confirmada).
 - **Volta para o app:** o Google e o link do e-mail devolvem a pessoa para o endereço do app com a sessão no fim
   do endereço; o app lê, apaga do endereço e confere no servidor (`conta/sessao`).
+- **Esqueci a senha (12/12/2026):** `conta/recuperar` manda o e-mail com o link, que volta para o Jardim já
+  conectado e abre o campo da senha nova (`conta/nova-senha`). Treino e Prumo usam a mesma rota e mandam a
+  pessoa para o Jardim trocar a senha. Precisa do envio de e-mail ligado (item 3 abaixo).
 - **Limite de contas:** continuam valendo só as 5 contas mais antigas (`MAX_CONTAS`), inclusive para quem entra
   pelo Google.
 

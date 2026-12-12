@@ -23,7 +23,7 @@ JD.app = {
     this.processarDiagnosticos();
     window.addEventListener("online", () => { this._diagFalhou?.clear(); this.processarDiagnosticos(); });
     document.getElementById("pill-nuvem").addEventListener("click", () => this.modalAjustes());
-    JD.sync.iniciar().then(() => JD.sync._avisarTela());
+    JD.sync.iniciar().then(() => { JD.sync._avisarTela(); if (JD.sync.pedirNovaSenha) this.modalAjustes(); });
   },
 
   async recarregar() {
@@ -2422,8 +2422,14 @@ JD.app = {
       const quando = S.conta.ultimaSinc ? new Date(S.conta.ultimaSinc).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "ainda não";
       return `<p class="sub">Conectado como <b>${u.esc(S.conta.email)}</b>. Tudo o que você lança é salvo no servidor e aparece nos outros aparelhos em que entrar com a mesma conta.</p>
         <p class="sub">Última cópia no servidor: ${quando}${S.estado === "erro" ? ` · ⚠️ ${u.esc(S.erro)}` : ""}</p>
+        <div id="aj-troca" style="display:${S.pedirNovaSenha ? "" : "none"}">
+          <label>Nova senha<input id="aj-nova" type="password" autocomplete="new-password" enterkeyhint="go"></label>
+          <small class="aviso" style="display:block">8 caracteres ou mais.</small>
+        </div>
         ${msg}
+        <button class="btn larga" id="aj-salvar-senha" style="display:${S.pedirNovaSenha ? "" : "none"}">Salvar nova senha</button>
         <button class="btn sec larga" id="aj-sinc">🔄 Enviar agora</button>
+        <button class="btn sec larga" id="aj-trocar" style="display:${S.pedirNovaSenha ? "none" : ""}">Trocar a senha</button>
         <button class="btn sec larga" id="aj-sair">Sair da conta</button>`;
     }
     return `<p class="sub">Entre para guardar plantas, cuidados, fotos e ambientes no servidor. O que já está neste celular é enviado e nada se perde.</p>
@@ -2434,14 +2440,15 @@ JD.app = {
       <button class="btn sec larga" id="aj-reenviar" style="display:none">Reenviar e-mail</button>
       <button class="btn larga" id="aj-entrar">Entrar</button>
       <button class="btn sec larga" id="aj-criar">Criar conta</button>
-      <button class="btn sec larga" id="aj-google" style="display:none">Entrar com Google</button>`;
+      <button class="btn sec larga" id="aj-google" style="display:none">Entrar com Google</button>
+      <button class="btn sec larga" id="aj-esqueci">Esqueci a senha</button>`;
   },
 
   ligarConta() {
     const S = JD.sync, msg = (t) => { const el = this.$("#aj-conta-msg"); if (el) el.textContent = t; };
     const frase = (e) => { const t = String(e?.message || e || ""); if (!t || /failed to fetch|\b(is|not|the|invalid|error)\b/i.test(t)) return "Não foi possível agora. Tente de novo em instantes."; return t[0].toUpperCase() + t.slice(1); };
     const redesenhar = (aviso) => { this.$("#aj-conta").innerHTML = this.blocoConta(aviso); this.ligarConta(); };
-    const travar = (sim) => ["#aj-entrar", "#aj-criar", "#aj-google", "#aj-reenviar", "#aj-sinc", "#aj-sair"].forEach((s) => { const b = this.$(s); if (b) b.disabled = sim; });
+    const travar = (sim) => ["#aj-entrar", "#aj-criar", "#aj-google", "#aj-reenviar", "#aj-esqueci", "#aj-sinc", "#aj-trocar", "#aj-salvar-senha", "#aj-sair"].forEach((s) => { const b = this.$(s); if (b) b.disabled = sim; });
     const entrar = (criar) => async () => {
       const email = this.$("#aj-email").value.trim(), senha = this.$("#aj-senha").value;
       if (!email || !senha) { msg("⚠️ Informe e-mail e senha."); return; }
@@ -2475,6 +2482,30 @@ JD.app = {
         b.style.display = "";
         b.onclick = () => { msg("Abrindo o Google…"); S.entrarGoogle().catch((e) => msg("⚠️ " + frase(e))); };
       });
+    }
+    if (this.$("#aj-esqueci")) this.$("#aj-esqueci").onclick = async () => {
+      const email = this.$("#aj-email").value.trim();
+      if (!email) { msg("⚠️ Escreva o seu e-mail no campo acima e toque de novo em Esqueci a senha."); this.$("#aj-email").focus(); return; }
+      msg("Enviando o e-mail…"); travar(true);
+      try { await S.recuperarSenha(email); msg(`Se houver conta com ${email}, o e-mail com o link para criar outra senha chega em instantes. Olhe também a caixa de spam.`); }
+      catch (e) { msg("⚠️ " + frase(e)); }
+      travar(false);
+    };
+    if (this.$("#aj-trocar")) this.$("#aj-trocar").onclick = () => {
+      this.$("#aj-troca").style.display = ""; this.$("#aj-salvar-senha").style.display = ""; this.$("#aj-trocar").style.display = "none";
+      this.$("#aj-nova").focus();
+    };
+    if (this.$("#aj-salvar-senha")) {
+      const salvar = async () => {
+        const senha = this.$("#aj-nova").value;
+        if (senha.length < 8) { msg("⚠️ A senha precisa de 8 caracteres ou mais."); return; }
+        this.$("#aj-nova").blur(); msg("Salvando a senha…"); travar(true);
+        try { await S.trocarSenha(senha); redesenhar("✅ Senha nova salva. Ela vale para o Jardim, o Treino e o Prumo."); }
+        catch (e) { travar(false); msg("⚠️ " + frase(e)); }
+      };
+      this.$("#aj-salvar-senha").onclick = salvar;
+      this.$("#aj-nova").onkeydown = (ev) => { if (ev.key === "Enter") salvar(); };
+      if (S.pedirNovaSenha && !this.$("#aj-conta-msg").textContent) msg("Você voltou pelo link do e-mail. Escolha a senha nova.");
     }
     if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
       msg("Enviando…"); travar(true);

@@ -54,7 +54,8 @@ JD.sync = {
       this.conta = { ...(mesmo ? anterior : {}), ...this.conta, uid: eu.uid, email: eu.email, desde: mesmo ? anterior.desde || 0 : 0, ultimoEnvio: mesmo ? anterior.ultimoEnvio || 0 : 0 };
       await this._guardarConta();
       this.estado = "ok"; this.erro = "";
-      JD.util.toast(v.tipo === "signup" ? "E-mail confirmado. Conta conectada." : "Conectado como " + eu.email);
+      if (v.tipo === "recovery") this.pedirNovaSenha = true; // veio do link "esqueci a senha": o app abre a troca de senha
+      else JD.util.toast(v.tipo === "signup" ? "E-mail confirmado. Conta conectada." : "Conectado como " + eu.email);
     } catch (e) {
       this.conta = anterior; this.estado = anterior ? "erro" : "off"; this.erro = e.message;
       JD.util.toast("Não foi possível entrar: " + e.message);
@@ -78,6 +79,10 @@ JD.sync = {
   },
 
   reenviarConfirmacao(email) { return this._post("conta/reenviar", { email, voltar: location.origin + location.pathname }, false); },
+
+  // Esqueci a senha: o servidor manda um e-mail com um link que volta para este app já conectado.
+  recuperarSenha(email) { return this._post("conta/recuperar", { email, voltar: location.origin + location.pathname }, false); },
+  async trocarSenha(senha) { await this._post("conta/nova-senha", { senha }); this.pedirNovaSenha = false; },
 
   async _guardarConta() { await JD.db.salvarBruto("kv", { id: "conta", valor: this.conta }); },
 
