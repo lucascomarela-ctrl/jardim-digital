@@ -479,14 +479,18 @@ JD.app = {
   modalNovaPlanta() {
     let ficha = null;
     const extras = this.TIPOS_FOTO_PLANTA.filter(([t]) => t !== "inteira");
+    const [, rotInteira] = this.TIPOS_FOTO_PLANTA[0];
+    const carregando = (txt) => `<span class="ia-sobre" aria-hidden="true"><i class="giro"></i>${txt}</span>`;
     this.modal(`
       <h2>Nova planta</h2>
-      ${this.campoFoto("np-foto", "📷 Toque para fotografar a planta<br><small>folha ou flor bem visível</small>")}
-      <div id="np-id" class="sub" style="margin-top:8px">${JD.ia.demo() ? "Modo demo: a identificação é simulada até você ligar a IA em ⚙️." : ""}</div>
-      <details style="margin-top:10px"><summary class="sub">➕ Mais fotos (opcional): folhas de perto e local com a luz</summary>${this.slotsFotos("np", extras)}</details>
-      <label>Espécie<select id="np-esp"><option value="">— identificar pela foto ou escolher —</option>
-        ${JD.especies.map((e) => `<option value="${e.id}">${e.emoji} ${e.nome} (${e.cient})</option>`).join("")}</select></label>
-      <label>Apelido<input id="np-nome" placeholder="ex.: Costela da sala"></label>
+      <p class="sub">Tire as fotos agora e o app faz o resto: identifica a espécie, guarda tudo na galeria e já faz o primeiro diagnóstico. Só a planta inteira é necessária; as outras ajudam a IA.</p>
+      <div class="slots"><div class="slot"><b>${rotInteira}</b><small class="sub">a planta toda, com o vaso. Folha ou flor bem visível ajuda a identificar</small>
+        ${this.campoFoto("np-foto", "📷 Fotografar")}</div></div>
+      ${this.slotsFotos("np", extras)}
+      <div id="np-id" class="sub" style="margin-top:8px" aria-live="polite">${JD.ia.demo() ? "Modo demo: a identificação é simulada até você ligar a IA em ⚙️." : ""}</div>
+      <label>Espécie<div class="campo-ia" id="np-esp-box"><select id="np-esp"><option value="">— identificar pela foto ou escolher —</option>
+        ${JD.especies.map((e) => `<option value="${e.id}">${e.emoji} ${e.nome} (${e.cient})</option>`).join("")}</select>${carregando("Identificando pela foto…")}</div></label>
+      <label>Apelido<div class="campo-ia" id="np-nome-box"><input id="np-nome" placeholder="ex.: Costela da sala">${carregando("Preenchendo pela foto…")}</div></label>
       <label>Ambiente<select id="np-amb">${this.opcoesAmbientes()}</select></label>
       ${this.campoFonteLuz("np")}
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
@@ -495,36 +499,64 @@ JD.app = {
       <p class="sub" style="margin-top:10px">Já cuidou dela? Informe a data. Em branco, fica <b>pendente</b> até você registrar.</p>
       <div class="grade2"><label>Última rega<input id="np-rega" type="date" max="${JD.util.hoje()}"></label>
         <label>Último adubo<input id="np-adubo" type="date" max="${JD.util.hoje()}"></label></div>
+      <label class="np-diag"><input type="checkbox" id="np-diag" checked style="width:auto;min-height:0"> 🩺 Fazer o primeiro diagnóstico com as fotos ao salvar</label>
       <p class="erro-form" id="np-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
-    const coleta = this.ligarSlots("np", extras);
+    const coleta = this.ligarSlots("np", extras, (t) => { if (t === "folhas") agendar(); });
     const prevNp = this.ligarFonteLuz("np", {}, () => this.dados.ambientes.find((a) => a.id === this.$("#np-amb").value));
     this.$("#np-amb").addEventListener("change", () => prevNp(false));
-    this.previewFoto("np-foto", async (img, geo) => {
-      coleta.inteira = { img, geo };
-      const alvo = this.$("#np-id"); alvo.textContent = "🔎 Identificando…";
+    // Identificação pela planta inteira e pelas folhas de perto (até 5 fotos numa consulta à Pl@ntNet).
+    // Folha nova refaz a consulta, a não ser que a pessoa já tenha escolhido a espécie na lista.
+    let identificando = false, espManual = false, nomeAuto = "", seq = 0, tempo = null;
+    this.$("#np-esp").addEventListener("change", () => (espManual = true));
+    const box = (id, on) => { const b = this.$(`#${id}-box`); if (!b) return; b.classList.toggle("ia-carregando", on); b.querySelector("select,input").disabled = on; };
+    const carregandoCampos = (on, comNome) => { identificando = on; box("np-esp", on); box("np-nome", on && comNome); };
+    const identificar = async () => {
+      const fotos = [coleta.inteira, ...(coleta.folhas || [])].filter(Boolean).slice(0, 5);
+      if (!fotos.length || espManual || !this.$("#np-id")) return;
+      const minha = ++seq, alvo = this.$("#np-id"), nomeEl = this.$("#np-nome");
+      const comNome = !nomeEl.value || nomeEl.value === nomeAuto;
+      alvo.innerHTML = `<i class="giro"></i> Identificando pela${fotos.length > 1 ? `s ${fotos.length} fotos` : " foto"}…`;
+      carregandoCampos(true, comNome);
       try {
-        const r = await JD.ia.identificar(img);
+        // A Pl@ntNet costuma responder em poucos segundos; sem resposta em 25 s, libera os campos
+        const r = await Promise.race([JD.ia.identificar(fotos.map((f) => f.img)), new Promise((_, nao) => setTimeout(() => nao(new Error("demorou demais")), 25000))]);
+        if (minha !== seq || !this.$("#np-id")) return; // chegou uma foto nova no meio ou o formulário fechou
         const c = r.candidatos?.[0];
         if (!c) { alvo.textContent = "Não reconheci a espécie. Escolha na lista ou tente outra foto."; return; }
-        alvo.innerHTML = `Parece <b>${JD.util.esc(c.nomesPopulares?.[0] || c.nomeCientifico)}</b> <i>(${JD.util.esc(c.nomeCientifico)})</i>, ${c.confianca}% de confiança${r.demo ? " · demo" : ""}`;
+        alvo.innerHTML = `Parece <b>${JD.util.esc(c.nomesPopulares?.[0] || c.nomeCientifico)}</b> <i>(${JD.util.esc(c.nomeCientifico)})</i>, ${c.confianca}% de confiança${fotos.length > 1 ? ` · ${fotos.length} fotos` : ""}${r.demo ? " · demo" : ""}`;
         const local = JD.especies.find((e) => e.cient.toLowerCase() === c.nomeCientifico.toLowerCase());
-        if (local) this.$("#np-esp").value = local.id;
-        else ficha = await JD.ia.ficha(c.nomeCientifico, c.nomesPopulares?.[0]);
-        if (!this.$("#np-nome").value) this.$("#np-nome").value = c.nomesPopulares?.[0] || c.nomeCientifico;
-      } catch (e) { alvo.textContent = "Falha na identificação: " + e.message; }
-    });
+        if (local) { this.$("#np-esp").value = local.id; ficha = null; }
+        else {
+          this.$("#np-esp").value = "";
+          alvo.insertAdjacentHTML("beforeend", `<br><i class="giro"></i> Buscando a ficha de cuidados…`);
+          ficha = await JD.ia.ficha(c.nomeCientifico, c.nomesPopulares?.[0]);
+          if (minha !== seq || !this.$("#np-id")) return;
+          alvo.innerHTML = alvo.innerHTML.replace(/<br>.*$/, "");
+        }
+        if (comNome && (!nomeEl.value || nomeEl.value === nomeAuto)) nomeEl.value = nomeAuto = c.nomesPopulares?.[0] || c.nomeCientifico;
+      } catch (e) {
+        if (minha === seq && this.$("#np-id")) alvo.textContent = "Não consegui identificar agora (" + e.message + "). Escolha a espécie na lista ou tente de novo.";
+      } finally {
+        if (minha === seq) carregandoCampos(false);
+      }
+    };
+    const agendar = () => { clearTimeout(tempo); tempo = setTimeout(identificar, 900); };
+    this.previewFoto("np-foto", (img, geo) => { coleta.inteira = { img, geo }; clearTimeout(tempo); identificar(); });
     this.$("#np-ok").onclick = async () => {
       const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
       if (btn.disabled) return;
       erroEl.textContent = "";
+      if (identificando) { erroEl.textContent = "Aguarde a identificação pela foto terminar (ou escolha a espécie na lista)."; return; }
       // O iPhone ignora o "max" do campo de data: confere aqui
       const datas = { rega: this.$("#np-rega").value, adubo: this.$("#np-adubo").value };
       const fonteLuz = this.lerFonteLuz("np");
       if (fonteLuz && fonteLuz.distanciaM == null && this.$("#np-fl-dist").value.trim()) { erroEl.textContent = "Não entendi a distância até a luz. Use algo como 1,2 m ou 80 cm."; return; }
       if (Object.values(datas).some((d) => d && d > JD.util.hoje())) { erroEl.textContent = "A data do último cuidado não pode ser no futuro."; return; }
       btn.disabled = true; btn.textContent = "Salvando…";
+      const diagnosticar = this.$("#np-diag").checked;
+      let novoId = null, nFotos = 0;
       try {
         const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
         const p = {
@@ -536,6 +568,7 @@ JD.app = {
         const novas = this.novasFotos(coleta);
         this.juntarFotos(p, novas, "inteira");
         await JD.db.salvar("plantas", p);
+        novoId = p.id; nFotos = novas.length;
         for (const f of novas) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: f.tipo, geo: f.geo });
         // Cuidados informados pela pessoa (sem XP: não foram feitos agora)
         for (const [tipo, data] of Object.entries(datas))
@@ -551,6 +584,8 @@ JD.app = {
       try { await JD.game.ganhar("planta", this.perfil); } catch (e) { console.error(e); }
       try { await this.recarregar(); } catch (e) { console.error(e); }
       this.ir("plantas");
+      // Primeiro diagnóstico com todas as fotos do cadastro, para não precisar fotografar de novo
+      if (diagnosticar && nFotos) this.reanalisar(novoId, true);
     };
   },
 
@@ -803,11 +838,12 @@ JD.app = {
   },
 
   // Roda a IA de novo com todas as fotos da galeria (as mais recentes, até 12), reduzidas para 800 px
-  async reanalisar(id) {
+  // primeiro = true: chamado logo depois do cadastro (título e texto de primeiro diagnóstico)
+  async reanalisar(id, primeiro = false) {
     const p = this.dados.plantas.find((x) => x.id === id);
     const fotos = this.fotosDe(p).slice(-this.MAX_FOTOS_REANALISE);
     if (!fotos.length) return JD.util.toast("Adicione fotos primeiro");
-    this.modal(`<h2>🔄 Reanalisar ${JD.util.esc(p.apelido)}</h2>
+    this.modal(`<h2>${primeiro ? "🩺 Primeiro diagnóstico de" : "🔄 Reanalisar"} ${JD.util.esc(p.apelido)}</h2>
       <p class="sub" id="ra-msg">Preparando ${fotos.length} foto(s)…</p><div id="ra-res"></div>
       <div class="acoes"><button class="btn" id="ra-voltar" disabled onclick="JD.app.modalPlanta('${id}')">Voltar para a planta</button></div>`);
     const msg = this.$("#ra-msg"), res = this.$("#ra-res"), voltar = this.$("#ra-voltar");
@@ -817,7 +853,7 @@ JD.app = {
       msg.textContent = `🔎 A IA está olhando ${fotosIA.length} foto(s)${p.diagnostico ? " e comparando com o diagnóstico anterior" : ""}…`;
       const geo = [...fotos].reverse().find((f) => f.geo?.rumo != null)?.geo || null;
       const d = await this.rodarDiagnostico(p, fotosIA, [], geo);
-      msg.textContent = d.fotos < fotosIA.length ? `Pronto. O servidor analisou ${d.fotos} de ${fotosIA.length} fotos (a versão nova, com até 12, entra no ar na próxima publicação).` : "Pronto. Diagnóstico atualizado; o anterior ficou no histórico.";
+      msg.textContent = d.fotos < fotosIA.length ? `Pronto. O servidor analisou ${d.fotos} de ${fotosIA.length} fotos (a versão nova, com até 12, entra no ar na próxima publicação).` : primeiro ? "Pronto. A planta foi salva com todas as fotos e este é o primeiro diagnóstico." : "Pronto. Diagnóstico atualizado; o anterior ficou no histórico.";
       res.innerHTML = this.htmlDiagnostico(d, geo);
     } catch (e) {
       msg.textContent = "Falha: " + e.message;

@@ -52,7 +52,8 @@ JD.ia = {
     return d;
   },
 
-  identificar: (imagem) => JD.ia.chamar("identificar", { imagem }),
+  // Uma foto ou uma lista (até 5 da mesma planta: inteira e folhas). "imagem" vai junto para servidores antigos.
+  identificar: (imgs) => { const l = [].concat(imgs).slice(0, 5); return JD.ia.chamar("identificar", { imagem: l[0], imagens: l }); },
   // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
   // fotos = [{ imagem, tipo }] (até 12). "anterior" = último diagnóstico, para a IA comparar a evolução.
   diagnosticar: (fotos, planta, ambiente, anterior) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior }),

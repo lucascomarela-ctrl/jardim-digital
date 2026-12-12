@@ -1,6 +1,6 @@
 // Jardim Digital — núcleo do servidor de IA (usado pelo Supabase e pela Cloudflare)
 // Guarda as chaves e expõe 5 rotas JSON para o app:
-//   POST /identificar  { imagem }                       → espécie (Pl@ntNet, grátis)
+//   POST /identificar  { imagem, imagens? }             → espécie (Pl@ntNet, grátis; até 5 fotos da mesma planta)
 //   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
 //   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior? } → saúde + local adequado (até 12 fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
@@ -264,12 +264,18 @@ async function conversarClaude(env, corpo) {
   return { texto: texto || "Não consegui responder agora. Tente de novo.", cortada: resp.stop_reason === "max_tokens", _uso: resp.usage };
 }
 
+// Até 5 fotos da mesma planta (planta inteira e folhas de perto) numa só consulta: a Pl@ntNet cruza todas.
 async function identificarPlantNet(env, corpo) {
-  const { mediaType, base64 } = separarDataUrl(corpo.imagem);
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+  const lista = (Array.isArray(corpo.imagens) && corpo.imagens.length ? corpo.imagens : [corpo.imagem])
+    .map((x) => (typeof x === "string" ? x : x?.imagem)).filter(Boolean).slice(0, 5);
+  if (!lista.length) throw new Error("envie ao menos uma foto");
   const form = new FormData();
-  form.append("images", new Blob([bytes], { type: mediaType }), "planta.jpg");
-  form.append("organs", corpo.orgao || "auto");
+  lista.forEach((img, i) => {
+    const { mediaType, base64 } = separarDataUrl(img);
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    form.append("images", new Blob([bytes], { type: mediaType }), `planta${i + 1}.jpg`);
+    form.append("organs", corpo.orgao || "auto");
+  });
   const url = `https://my-api.plantnet.org/v2/identify/all?lang=pt&nb-results=3&api-key=${env.PLANTNET_API_KEY}`;
   const r = await fetch(url, { method: "POST", body: form });
   if (r.status === 404) return { candidatos: [] }; // nenhuma espécie reconhecida
