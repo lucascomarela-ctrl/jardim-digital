@@ -70,7 +70,10 @@ JD.ia = {
       case "diagnostico":
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
           sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
-          localAdequado: true, localComentario: "Luz indireta adequada para a espécie.", urgencia: "baixa" };
+          localAdequado: true, urgencia: "baixa",
+          localComentario: corpo.ambiente?.posicaoDaPlanta
+            ? `A ${JD.util.metros(corpo.ambiente.posicaoDaPlanta.distanciaM)} da fonte de luz chega cerca de ${corpo.ambiente.posicaoDaPlanta.luzRelativaPct}% da luz que há junto à fonte (${corpo.ambiente.posicaoDaPlanta.nivelEstimadoNaPlanta}).`
+            : "Luz indireta adequada para a espécie." };
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
           frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };

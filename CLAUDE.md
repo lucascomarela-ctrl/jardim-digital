@@ -17,6 +17,7 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - Fotos de planta, diagnóstico e ambiente gravam `fotoGeo`/`geo` (GPS, rumo da câmera no norte verdadeiro). A bússola do iPhone só liga
   com `DeviceOrientationEvent.requestPermission()` dentro de um toque: abrir telas com foto sempre a partir de um clique
   (`previewFoto` liga os sensores de forma síncrona). Detalhes em `docs/ARQUITETURA.md`. Coeficientes WMM2025 valem até 2029.
+- Distância até a luz: `planta.fonteLuz = { tipo: janela|porta|varanda|artificial, distanciaM, lado? }` (opcional). `JD.sol.naPlanta` calcula luz relativa, nível e sol direto na planta; `JD.rega` usa esse nível no lugar de `ambiente.luz` quando existe.
 - Planta e ambiente têm várias fotos (`fotos[]`, até 12; `foto` é só a capa). Diagnóstico manda até 5 para a IA, ambiente até 6.
   Rega e adubo sem registro ficam pendentes: nunca contar cuidados a partir da data do cadastro.
 - A miniatura 3D vem de `especie.forma`; espécie nova na base local precisa de `forma` (e `corFlor` se florir).

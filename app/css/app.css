@@ -118,3 +118,8 @@ label input,label select,label textarea{font-size:16px}
 button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 .pill{white-space:nowrap}
 #pill-nuvem{padding:4px 8px;cursor:pointer}
+/* Distância até a luz: atalhos de distância */
+.fonte-luz{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:44px;min-width:56px;padding:0 12px;border-radius:22px;border:1px solid var(--line2);background:var(--bg);font-size:14px;cursor:pointer}
+.chip:active{background:var(--card)}
