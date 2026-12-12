@@ -403,3 +403,5 @@ h3.ficha-sec{margin-bottom:8px}
 .tile-toque{cursor:pointer}
 .tile-toque span{color:var(--acc-tx)}
 .btn.voltar{margin-top:10px}
+.fr-planta{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+#fr-foto-alvo{min-height:120px}#fr-foto-alvo img{max-height:150px}

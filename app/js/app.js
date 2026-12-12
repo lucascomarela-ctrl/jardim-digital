@@ -74,7 +74,7 @@ JD.app = {
     const partida = this.blocoPontoDePartida();
 
     this.render(`
-      <h2>${this.saudacao()}</h2>
+      <div class="linha"><h2 class="cresce">${this.saudacao()}</h2>${this.dados.plantas.length ? `<button class="btn mini" onclick="JD.app.modalFotoRapida()">📷 Foto rápida</button>` : ""}</div>
       <p class="sub">${this.perfil.local?.cidade ? u.esc(this.perfil.local.cidade) + (c ? ` · ${JD.clima.icone(c.weather_code)} ${Math.round(c.temperature_2m)}°` : "") : "Defina seu local em ⚙️ para ajustar a rega ao clima"}</p>
       ${!this.dados.plantas.length ? `<div class="vazio"><div class="grande">🪴</div><p>Nenhuma planta ainda.<br>Fotografe a primeira para começar.</p>
           <button class="btn" onclick="JD.app.modalNovaPlanta()">📷 Adicionar planta</button></div>` : ""}
@@ -145,6 +145,57 @@ JD.app = {
 
   ultimoEvento(plantaId, tipo) {
     return this.dados.eventos.filter((e) => e.plantaId === plantaId && e.tipo === tipo).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+  },
+
+  // ---------- Foto rápida: fotografa qualquer planta e o app descobre qual é ----------
+  // A espécie vem da identificação (Pl@ntNet + IA) e é cruzada com as plantas cadastradas. Planta já cadastrada: a foto
+  // entra na galeria e (se a pessoa quiser) o diagnóstico roda em segundo plano. Planta nova: abre o cadastro com a foto.
+  modalFotoRapida() {
+    const u = JD.util;
+    this.modal(`<h2>📷 Foto rápida</h2>
+      <p class="sub">Fotografe qualquer planta da casa. O app reconhece qual é, guarda a foto na galeria dela e atualiza o diagnóstico.</p>
+      ${this.campoFoto("fr-foto", "📷 Fotografar a planta")}
+      <div id="fr-res" aria-live="polite"></div>
+      <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Fechar</button></div>`);
+    const curto = (s) => JD.busca.norm(String(s || "").split(/\s+/).slice(0, 2).join(" "));
+    this.previewFoto("fr-foto", async (img, geo) => {
+      const res = this.$("#fr-res"), foto = { img, geo };
+      res.innerHTML = `<p class="sub"><i class="giro"></i> Reconhecendo a planta…</p>`;
+      let cands = [];
+      try { cands = (await Promise.race([JD.ia.identificar([img]), new Promise((_, nao) => setTimeout(() => nao(new Error("demorou demais")), 45000))])).candidatos || []; }
+      catch (e) { console.warn("Foto rápida: identificação falhou", e); }
+      if (!this.$("#fr-res")) return;
+      // Pontua cada planta pela confiança da espécie dela entre os candidatos
+      const pontos = new Map();
+      for (const c of cands) {
+        const alvo = curto(c.nomeCientifico);
+        for (const p of this.dados.plantas) if (alvo && curto(this.especieDa(p).cient) === alvo) pontos.set(p.id, Math.max(pontos.get(p.id) || 0, c.confianca || 1));
+      }
+      const achadas = this.dados.plantas.filter((p) => pontos.has(p.id)).sort((a, b) => pontos.get(b.id) - pontos.get(a.id));
+      const outras = this.dados.plantas.filter((p) => !pontos.has(p.id));
+      const top = cands[0];
+      const item = (p) => `<button class="card linha fr-planta" data-id="${p.id}">${this.thumb(p)}<span class="cresce"><b class="nome-curto">${u.esc(p.apelido)}</b>
+        <span class="sub">${u.esc([this.especieDa(p).nome, p.ambienteId && this.nomeAmbiente(p.ambienteId)].filter(Boolean).join(" · "))}</span></span></button>`;
+      res.innerHTML = `${top ? `<p class="sub" style="margin-top:10px">Parece <b>${u.esc(top.nomesPopulares?.[0] || top.nomeCientifico)}</b> <i>(${u.esc(top.nomeCientifico)})</i>${top.confianca ? `, ${top.confianca}%` : ""}.</p>` : `<p class="sub" style="margin-top:10px">Não reconheci a espécie. Escolha a planta abaixo.</p>`}
+        ${achadas.length ? `<h3 style="margin-top:10px">${achadas.length === 1 ? "É esta?" : "É uma destas?"}</h3>${achadas.map(item).join("")}` : ""}
+        <button class="btn sec larga" id="fr-nova">🪴 É uma planta nova: cadastrar</button>
+        ${outras.length ? `<details class="ficha-det"><summary><b>Outra planta já cadastrada</b>&nbsp;<span class="sub">(${outras.length})</span></summary>${outras.map(item).join("")}</details>` : ""}
+        <label class="np-diag"><input type="checkbox" id="fr-diag" checked style="width:auto;min-height:0"> 🩺 Atualizar o diagnóstico com a foto (em segundo plano)</label>`;
+      this.$("#fr-nova").onclick = () => this.modalNovaPlanta({ img, geo });
+      res.scrollIntoView({ behavior: "smooth", block: "start" });
+      res.querySelectorAll(".fr-planta").forEach((b) => (b.onclick = async () => {
+        const p = this.dados.plantas.find((x) => x.id === b.dataset.id), diag = this.$("#fr-diag")?.checked;
+        const [f] = this.novasFotos({ inteira: foto });
+        this.juntarFotos(p, [f], "inteira");
+        await JD.db.salvar("plantas", this.limpa(p));
+        await JD.db.salvar("eventos", { id: u.id(), plantaId: p.id, tipo: "foto", data: u.hoje(), detalhe: "inteira", geo: f.geo });
+        await JD.game.ganhar("foto", this.perfil, true);
+        await this.recarregar();
+        this.fechar();
+        this.redesenhar();
+        if (diag) this.reanalisar(p.id); else u.toast(`📷 Foto guardada em ${p.apelido}`);
+      }));
+    });
   },
 
   // ---------- Ponto de partida: plantas sem nenhum registro ----------
@@ -936,7 +987,7 @@ JD.app = {
     return local ? { especieId: local.id, ficha: null } : { especieId: null, ficha };
   },
 
-  modalNovaPlanta() {
+  modalNovaPlanta(fotoInicial = null) {
     const extras = this.TIPOS_FOTO_PLANTA.filter(([t]) => t !== "inteira");
     const [, rotInteira] = this.TIPOS_FOTO_PLANTA[0];
     const carregando = (txt) => `<span class="ia-sobre" aria-hidden="true"><i class="giro"></i>${txt}</span>`;
@@ -1135,6 +1186,12 @@ JD.app = {
     };
     const agendar = () => { clearTimeout(tempo); tempo = setTimeout(identificar, 900); };
     this.previewFoto("np-foto", (img, geo) => { coleta.inteira = { img, geo }; clearTimeout(tempo); identificar(); agendarEst(); });
+    // Veio da foto rápida: a foto da planta inteira já entra e a identificação começa sozinha
+    if (fotoInicial) {
+      coleta.inteira = fotoInicial;
+      const alvo = this.$("#np-foto-alvo"); if (alvo) alvo.innerHTML = `<img src="${fotoInicial.img}" alt="">`;
+      identificar(); agendarEst();
+    }
     this.$("#np-ok").onclick = async () => {
       const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
       if (btn.disabled) return;
