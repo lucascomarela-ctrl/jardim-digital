@@ -23,7 +23,7 @@ JD.app = {
     this.processarDiagnosticos();
     window.addEventListener("online", () => { this._diagFalhou?.clear(); this.processarDiagnosticos(); });
     document.getElementById("pill-nuvem").addEventListener("click", () => this.modalAjustes());
-    JD.sync.iniciar().then(() => { JD.sync._avisarTela(); if (JD.sync.pedirNovaSenha) this.modalAjustes(); });
+    JD.sync.iniciar().then(() => { JD.sync._avisarTela(); if (JD.sync.pedirNovaSenha || JD.sync.avisoConta) this.modalAjustes(); });
   },
 
   async recarregar() {
@@ -2423,8 +2423,11 @@ JD.app = {
       return `<p class="sub">Conectado como <b>${u.esc(S.conta.email)}</b>. Tudo o que você lança é salvo no servidor e aparece nos outros aparelhos em que entrar com a mesma conta.</p>
         <p class="sub">Última cópia no servidor: ${quando}${S.estado === "erro" ? ` · ⚠️ ${u.esc(S.erro)}` : ""}</p>
         <div id="aj-troca" style="display:${S.pedirNovaSenha ? "" : "none"}">
+          <input type="email" autocomplete="username" value="${u.esc(S.conta.email)}" hidden>
+          <label id="aj-atual-l" style="display:${S.pedirNovaSenha ? "none" : ""}">Senha atual<input id="aj-atual" type="password" autocomplete="current-password" enterkeyhint="next"></label>
           <label>Nova senha<input id="aj-nova" type="password" autocomplete="new-password" enterkeyhint="go"></label>
           <small class="aviso" style="display:block">8 caracteres ou mais.</small>
+          <label class="linha" style="min-height:44px"><input type="checkbox" id="aj-ver" style="width:22px;height:22px;flex:none;margin:0"> Mostrar a senha</label>
         </div>
         ${msg}
         <button class="btn larga" id="aj-salvar-senha" style="display:${S.pedirNovaSenha ? "" : "none"}">Salvar nova senha</button>
@@ -2441,13 +2444,14 @@ JD.app = {
       <button class="btn larga" id="aj-entrar">Entrar</button>
       <button class="btn sec larga" id="aj-criar">Criar conta</button>
       <button class="btn sec larga" id="aj-google" style="display:none">Entrar com Google</button>
-      <button class="btn sec larga" id="aj-esqueci">Esqueci a senha</button>`;
+      <button class="btn-link" id="aj-esqueci">Esqueci a senha</button>`;
   },
 
   ligarConta() {
     const S = JD.sync, msg = (t) => { const el = this.$("#aj-conta-msg"); if (el) el.textContent = t; };
-    const frase = (e) => { const t = String(e?.message || e || ""); if (!t || /failed to fetch|\b(is|not|the|invalid|error)\b/i.test(t)) return "Não foi possível agora. Tente de novo em instantes."; return t[0].toUpperCase() + t.slice(1); };
-    const redesenhar = (aviso) => { this.$("#aj-conta").innerHTML = this.blocoConta(aviso); this.ligarConta(); };
+    const frase = (e) => { const t = String(e?.message || e || ""); if (!t || /failed to fetch|^erro \d+|\b(is|not|the|invalid|error)\b/i.test(t)) return "Não foi possível agora. Tente de novo em instantes."; return t[0].toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? "" : "."); };
+    // Redesenha vazio e escreve o aviso depois, para o leitor de tela anunciar
+    const redesenhar = (aviso) => { this.$("#aj-conta").innerHTML = this.blocoConta(); this.ligarConta(); if (aviso) msg(aviso); };
     const travar = (sim) => ["#aj-entrar", "#aj-criar", "#aj-google", "#aj-reenviar", "#aj-esqueci", "#aj-sinc", "#aj-trocar", "#aj-salvar-senha", "#aj-sair"].forEach((s) => { const b = this.$(s); if (b) b.disabled = sim; });
     const entrar = (criar) => async () => {
       const email = this.$("#aj-email").value.trim(), senha = this.$("#aj-senha").value;
@@ -2492,19 +2496,31 @@ JD.app = {
       travar(false);
     };
     if (this.$("#aj-trocar")) this.$("#aj-trocar").onclick = () => {
-      this.$("#aj-troca").style.display = ""; this.$("#aj-salvar-senha").style.display = ""; this.$("#aj-trocar").style.display = "none";
-      this.$("#aj-nova").focus();
+      // O mesmo botão abre e recolhe a troca de senha
+      const abrir = this.$("#aj-troca").style.display === "none";
+      this.$("#aj-troca").style.display = abrir ? "" : "none"; this.$("#aj-salvar-senha").style.display = abrir ? "" : "none";
+      this.$("#aj-trocar").textContent = abrir ? "Cancelar a troca" : "Trocar a senha";
+      this.$("#aj-atual").value = ""; this.$("#aj-nova").value = ""; msg("");
+      if (abrir) this.$("#aj-atual").focus();
     };
+    if (this.$("#aj-ver")) this.$("#aj-ver").onchange = (ev) => ["#aj-atual", "#aj-nova"].forEach((s) => { this.$(s).type = ev.target.checked ? "text" : "password"; });
     if (this.$("#aj-salvar-senha")) {
       const salvar = async () => {
-        const senha = this.$("#aj-nova").value;
-        if (senha.length < 8) { msg("⚠️ A senha precisa de 8 caracteres ou mais."); return; }
-        this.$("#aj-nova").blur(); msg("Salvando a senha…"); travar(true);
-        try { await S.trocarSenha(senha); redesenhar("✅ Senha nova salva. Ela vale para o Jardim, o Treino e o Prumo."); }
-        catch (e) { travar(false); msg("⚠️ " + frase(e)); }
+        if (this._salvandoSenha) return;
+        const senha = this.$("#aj-nova").value, peloLink = S.pedirNovaSenha, atual = peloLink ? "" : this.$("#aj-atual").value;
+        if (!peloLink && !atual) { msg("⚠️ Informe a senha atual."); this.$("#aj-atual").focus(); return; }
+        if (senha.length < 8) { msg("⚠️ A senha nova precisa de 8 caracteres ou mais."); return; }
+        this.$("#aj-nova").blur(); msg("Salvando a senha…"); travar(true); this._salvandoSenha = true;
+        try { await S.trocarSenha(senha, atual); redesenhar("✅ Senha nova salva. Ela vale para o Jardim, o Treino e o Prumo. Entre com ela nos apps instalados."); }
+        catch (e) {
+          travar(false);
+          msg(/sessão expirada/i.test(e.message) ? "⚠️ O link venceu. Toque em Sair da conta e peça outro e-mail em Esqueci a senha." : "⚠️ " + frase(e));
+        }
+        this._salvandoSenha = false;
       };
       this.$("#aj-salvar-senha").onclick = salvar;
       this.$("#aj-nova").onkeydown = (ev) => { if (ev.key === "Enter") salvar(); };
+      this.$("#aj-atual").onkeydown = (ev) => { if (ev.key === "Enter") this.$("#aj-nova").focus(); };
       if (S.pedirNovaSenha && !this.$("#aj-conta-msg").textContent) msg("Você voltou pelo link do e-mail. Escolha a senha nova.");
     }
     if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
@@ -2560,7 +2576,7 @@ JD.app = {
         <button class="btn mini sec" onclick="JD.app.tentarLocal(true)">📍 Usar GPS</button></div>
       <div id="aj-res"></div>
       <h3 style="margin:16px 0 6px">☁️ Conta e cópia no servidor</h3>
-      <div id="aj-conta">${this.blocoConta()}</div>
+      <div id="aj-conta">${this.blocoConta(JD.sync.avisoConta || "")}</div>
       <label>URL do servidor de IA <small>(vazio = padrão do app; "demo" = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
       <div class="acoes" style="justify-content:flex-start">
         <button class="btn mini sec" id="aj-exp">⬇️ Exportar backup</button>
@@ -2568,7 +2584,7 @@ JD.app = {
       <p class="sub" style="margin-top:12px">Versão do app: <b id="aj-versao">…</b> <button class="btn mini sec" style="margin-left:6px" onclick="JD.app.buscarAtualizacao()">🔄 Atualizar</button></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="aj-ok">Salvar</button></div>
     `);
-    this.ligarConta();
+    this.ligarConta(); JD.sync.avisoConta = "";
     this.versaoApp().then((v) => { const el = this.$("#aj-versao"); if (el) el.textContent = v; });
     this.$("#aj-buscar").onclick = async () => {
       const lista = await JD.clima.buscarCidade(this.$("#aj-cidade").value);
@@ -2587,6 +2603,12 @@ JD.app = {
       this.fechar(); await this.recarregar(); this.ir(this.tela); JD.util.toast("Backup importado");
     };
     this.$("#aj-ok").onclick = async () => {
+      // Senha nova digitada e ainda não gravada: não fechar sem avisar
+      const nova = this.$("#aj-nova");
+      if (nova && nova.value && this.$("#aj-troca").style.display !== "none") {
+        const m = this.$("#aj-conta-msg"); if (m) m.textContent = "⚠️ Toque em Salvar nova senha para gravar a senha antes de sair.";
+        this.$("#aj-salvar-senha").scrollIntoView({ block: "center" }); return;
+      }
       p.nome = this.$("#aj-nome").value.trim(); p.workerUrl = this.$("#aj-worker").value.trim();
       await JD.db.gravar("perfil", p); this.fechar(); await this.recarregar(); this.ir(this.tela);
     };

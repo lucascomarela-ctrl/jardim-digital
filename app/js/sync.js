@@ -41,11 +41,16 @@ JD.sync = {
     history.replaceState(null, "", location.pathname + location.search);
     if (p.get("access_token") && p.get("refresh_token"))
       return { access: p.get("access_token"), refresh: p.get("refresh_token"), expira: Number(p.get("expires_at")) || 0, tipo: p.get("type") || "" };
-    return { erro: p.get("error_description") || p.get("error") || "não foi possível entrar" };
+    return { erro: p.get("error_description") || p.get("error") || "não foi possível entrar", codigo: p.get("error_code") || p.get("error") || "" };
   },
 
   async _entrarComVolta(v) {
-    if (v.erro) { JD.util.toast("Não foi possível entrar: " + v.erro); return; }
+    if (v.erro) {
+      // Link do e-mail vencido ou já usado (o Auth responde em inglês): frase clara e a tela da conta aberta
+      if (/otp_expired|access_denied/.test(v.codigo) || /expired|invalid/i.test(v.erro)) this.avisoConta = "⚠️ O link do e-mail venceu ou já foi usado. Peça outro em Esqueci a senha.";
+      else JD.util.toast("Não foi possível entrar: " + v.erro);
+      return;
+    }
     const anterior = this.conta;
     try {
       this.conta = { access: v.access, refresh: v.refresh, expira: v.expira };
@@ -54,11 +59,13 @@ JD.sync = {
       this.conta = { ...(mesmo ? anterior : {}), ...this.conta, uid: eu.uid, email: eu.email, desde: mesmo ? anterior.desde || 0 : 0, ultimoEnvio: mesmo ? anterior.ultimoEnvio || 0 : 0 };
       await this._guardarConta();
       this.estado = "ok"; this.erro = "";
-      if (v.tipo === "recovery") this.pedirNovaSenha = true; // veio do link "esqueci a senha": o app abre a troca de senha
+      // Veio do link "esqueci a senha": o app abre a troca de senha (a marca vale 1 hora, mesmo se recarregar)
+      if (v.tipo === "recovery") { this.conta.novaSenhaAte = Date.now() + 3600000; await this._guardarConta(); }
       else JD.util.toast(v.tipo === "signup" ? "E-mail confirmado. Conta conectada." : "Conectado como " + eu.email);
     } catch (e) {
       this.conta = anterior; this.estado = anterior ? "erro" : "off"; this.erro = e.message;
-      JD.util.toast("Não foi possível entrar: " + e.message);
+      if (v.tipo === "recovery") this.avisoConta = "⚠️ O link do e-mail venceu ou já foi usado. Peça outro em Esqueci a senha.";
+      else JD.util.toast("Não foi possível entrar: " + e.message);
     }
   },
 
@@ -82,7 +89,11 @@ JD.sync = {
 
   // Esqueci a senha: o servidor manda um e-mail com um link que volta para este app já conectado.
   recuperarSenha(email) { return this._post("conta/recuperar", { email, voltar: location.origin + location.pathname }, false); },
-  async trocarSenha(senha) { await this._post("conta/nova-senha", { senha }); this.pedirNovaSenha = false; },
+  get pedirNovaSenha() { return (this.conta?.novaSenhaAte || 0) > Date.now(); },
+  async trocarSenha(senha, atual) {
+    await this._post("conta/nova-senha", { senha, atual });
+    if (this.conta) { delete this.conta.novaSenhaAte; await this._guardarConta(); }
+  },
 
   async _guardarConta() { await JD.db.salvarBruto("kv", { id: "conta", valor: this.conta }); },
 
