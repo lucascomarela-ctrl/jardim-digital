@@ -280,12 +280,17 @@ async function avisosTestar(env, uid) {
   return await enviarPara(sb, uid, doc, { ...msg, titulo: msg.titulo + " (teste)" });
 }
 
-// Só o agendamento chama: precisa da chave secreta do projeto (service_role ou sb_secret)
-function chaveDoServidor(request, env) {
+// Só o agendamento chama: precisa da chave secreta do projeto (service_role ou sb_secret).
+// Confere primeiro com as chaves do ambiente da função; se não bater (a função pode receber a chave em outro
+// formato), pergunta ao Auth do próprio projeto: a lista de usuários só responde a uma chave secreta.
+async function chaveDoServidor(request, env) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new ErroHttp(401, "só o agendamento pode enviar avisos");
   const json = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
   const validas = [env.SUPABASE_SERVICE_ROLE_KEY, ...Object.values(json(env.SUPABASE_SECRET_KEYS))].filter(Boolean);
-  if (!token || !validas.includes(token)) throw new ErroHttp(401, "só o agendamento pode enviar avisos");
+  if (validas.includes(token)) return;
+  const r = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?per_page=1`, { headers: { apikey: token, Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!r || !r.ok) throw new ErroHttp(401, "só o agendamento pode enviar avisos");
 }
 
 async function avisosEnviar(env, corpo) {
@@ -352,6 +357,6 @@ export function criarRotasDados(createClient, libPush) {
     "avisos/cancelar": comUsuario(avisosCancelar),
     "avisos/agenda": comUsuario(avisosAgenda),
     "avisos/testar": comUsuario(avisosTestar),
-    "avisos/enviar": async (corpo, request, env) => { chaveDoServidor(request, env); return avisosEnviar(env, corpo || {}); },
+    "avisos/enviar": async (corpo, request, env) => { await chaveDoServidor(request, env); return avisosEnviar(env, corpo || {}); },
   };
 }
