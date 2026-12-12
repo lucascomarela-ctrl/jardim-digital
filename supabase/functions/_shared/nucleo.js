@@ -115,7 +115,7 @@ const ESQUEMAS = {
     distanciaM: { type: "number", description: "distância aproximada da planta até essa fonte, em metros; -1 se não dá para estimar" },
     fonteNaFoto: { type: "string", enum: ["frente", "esquerda", "direita", "atras", "nao_aparece"], description: "onde fica a fonte de luz em relação a quem tirou a foto do local (frente = para onde a câmera aponta)" },
     ambienteId: { type: "string", description: "id do cômodo da lista que combina com o que aparece nas fotos; vazio se nenhum combina ou não dá para saber" },
-    resumo: { type: "string", description: "uma frase curta dizendo o que foi visto" },
+    resumo: { type: "string", description: "uma frase curta e natural, em português correto, dizendo o que foi visto (ex.: \"o vaso aparece só em parte, então não dá para medir\")" },
   }),
   ambiente: S({
     tipo: str, interno: { type: "boolean" },
@@ -196,7 +196,7 @@ const PROMPTS = {
     `Escolha o cômodo da lista abaixo que combina com o que se vê (piso, móveis, janelas, tipo de cômodo); deixe vazio se não tiver segurança.\n` +
     `Cômodos já cadastrados: ${JSON.stringify((b.ambientes || []).slice(0, 20)).slice(0, 3000)}\n` +
     (b.rumos ? `Direção da câmera em cada foto (graus a partir do norte verdadeiro): ${JSON.stringify(b.rumos).slice(0, 300)}\n` : "") +
-    `Se uma foto foi tirada à noite, a claridade dela vem de lâmpada: não confunda com luz natural. Não invente: use "desconhecido", 0, -1 ou vazio quando não der para ver. Português do Brasil.`,
+    `Se uma foto foi tirada à noite, a claridade dela vem de lâmpada: não confunda com luz natural. Não invente: use "desconhecido", 0, -1 ou vazio quando não der para ver. Português do Brasil correto e natural, revise a frase do resumo antes de responder, sem travessões.`,
   diagnostico: (b) =>
     `Você é agrônomo. Avalie a saúde desta planta pelas fotos (podem ser várias: planta inteira, folhas de perto, local e iluminação). ` +
     `Use os detalhes das folhas para sinais de praga, doença ou falta de nutriente, e as fotos do local para julgar luz e exposição.\n` +

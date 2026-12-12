@@ -720,7 +720,19 @@ JD.app = {
     let identificando = false, espManual = false, nomeAuto = "", seq = 0, tempo = null, preFicha = null;
     // A ficha da espécie escolhida já começa a ser buscada na hora, para o Salvar não esperar
     const prepararFicha = (esc) => { preFicha = esc ? { esc, prom: this.fichaDaEscolha(esc) } : null; };
-    const esp = this.ligarEspecie("np", (esc, manual) => { if (manual) espManual = true; prepararFicha(esc); });
+    // Escolha na mão (palpite ou busca): o apelido acompanha, se ainda for o nome automático, e o aviso de cima diz o que foi escolhido
+    let topCient = "";
+    const esp = this.ligarEspecie("np", (esc, manual) => {
+      prepararFicha(esc);
+      if (!manual) return;
+      espManual = true;
+      const nome = esc.esp?.nome || esc.livre?.nome || "", cient = esc.esp?.cient || esc.livre?.cient || "";
+      const nomeEl = this.$("#np-nome");
+      if (nomeEl && nome && (!nomeEl.value.trim() || nomeEl.value === nomeAuto)) nomeEl.value = nomeAuto = nome;
+      const alvo = this.$("#np-id");
+      if (alvo && topCient)
+        alvo.innerHTML = `Você escolheu <b>${JD.util.esc(nome)}</b>${cient && cient !== nome ? ` <i>(${JD.util.esc(cient)})</i>` : ""}${JD.busca.norm(cient) === JD.busca.norm(topCient) ? ", o palpite mais provável" : ""}. A ficha de cuidados segue esta espécie.`;
+    });
     const box = (id, on) => { const b = this.$(`#${id}-box`); if (!b) return; b.classList.toggle("ia-carregando", on); b.querySelector("select,input").disabled = on; };
     const carregandoCampos = (on, comNome) => { identificando = on; box("np-esp", on); box("np-nome", on && comNome); };
     const identificar = async () => {
@@ -743,7 +755,7 @@ JD.app = {
         const extra = `${fotos.length > 1 ? ` · ${fotos.length} fotos` : ""}${r.revisadoPorIA ? " · conferido pela IA" : ""}${r.demo ? " · demo" : ""}`;
         alvo.innerHTML = alta ? `Identifiquei ${quem}, ${top.confianca}% de confiança${extra}`
           : `Não tenho certeza. O mais provável é ${quem} (${top.confianca}%)${extra}. Se não for, toque na certa abaixo ou busque pelo nome.`;
-        esp.definir(top);
+        esp.definir(top); topCient = top.cient;
         prepararFicha(esp.valor());
         if (comNome && (!nomeEl.value || nomeEl.value === nomeAuto)) nomeEl.value = nomeAuto = top.nome;
       } catch (e) {
@@ -938,8 +950,12 @@ JD.app = {
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Cancelar</button><button class="btn" id="ed-ok">Salvar</button></div>`);
     const espIni = JD.especiePorId(p.especieId);
     let preFicha = null;
+    // Apelido acompanha a espécie enquanto for o nome padrão da anterior (apelido próprio não é trocado)
+    let nomeAutoEd = esp.nome || "";
     const campo = this.ligarEspecie("ed", (esc) => {
       preFicha = { esc, prom: this.fichaDaEscolha(esc) };
+      const nomeEl = this.$("#ed-nome"), novo = esc.esp?.nome || esc.livre?.nome || "";
+      if (nomeEl && novo && (!nomeEl.value.trim() || JD.busca.norm(nomeEl.value) === JD.busca.norm(nomeAutoEd))) nomeEl.value = nomeAutoEd = novo;
       const mudou = esc.esp ? esc.esp.cient !== esp.cient : JD.busca.norm(esc.livre.cient) !== JD.busca.norm(esp.cient);
       this.$("#ed-diag-box").hidden = !(mudou && this.fotosDe(p).length);
     });
@@ -1408,11 +1424,14 @@ JD.app = {
     const antes = { especieId: p.especieId ?? null, ficha: p.ficha ? JSON.parse(JSON.stringify(p.ficha)) : null, especieAnterior: p.especieAnterior || null };
     p.especieAnterior = { nome: esp.nome, cient: esp.cient, em: u.hoje() };
     p.especieId = r.especieId; if (r.ficha) p.ficha = r.ficha; else delete p.ficha;
+    // Apelido ainda era o nome da espécie antiga: passa a ser o da nova (Desfazer volta o antigo)
+    const trocaApelido = !!(esp.nome && nova.nome && JD.busca.norm(p.apelido) === JD.busca.norm(esp.nome));
+    if (trocaApelido) { antes.apelido = p.apelido; p.apelido = nova.nome; }
     await JD.db.salvar("plantas", this.limpa(p));
     const ev = { id: u.id(), plantaId: p.id, tipo: "mudanca", data: u.hoje(), detalhe: `espécie corrigida pelo chat: ${esp.nome} → ${nova.nome} (${nova.cient})` };
     await JD.db.salvar("eventos", ev);
     const { especiePendente, ...resto } = msg;
-    await JD.db.salvar("eventos", { ...resto, alteracoes: [...(msg.alteracoes || []), `Espécie: ${nova.nome} (${nova.cient})`],
+    await JD.db.salvar("eventos", { ...resto, alteracoes: [...(msg.alteracoes || []), `Espécie: ${nova.nome} (${nova.cient})`, ...(trocaApelido ? [`Apelido: ${nova.nome}`] : [])],
       antes: { ...(msg.antes || {}), ...antes }, eventosCriados: [...(msg.eventosCriados || []), ev.id] });
     await this.recarregar();
     if (this.fotosDe(p).length) await this.reanalisar(p.id);
