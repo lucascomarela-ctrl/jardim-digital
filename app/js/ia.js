@@ -97,7 +97,9 @@ JD.ia = {
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
           sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
           localAdequado: true, urgencia: "baixa",
-          localComentario: corpo.ambiente?.posicaoDaPlanta
+          localComentario: (corpo.imagens || []).length && corpo.imagens.every((f) => f.luzNatural && f.luzNatural !== "dia")
+            ? "As fotos foram tiradas à noite, com luz artificial, então a luz do local foi estimada pela distância até a janela e pela orientação, não pela foto."
+            : corpo.ambiente?.posicaoDaPlanta
             ? `A ${JD.util.metros(corpo.ambiente.posicaoDaPlanta.distanciaM)} da fonte de luz chega cerca de ${corpo.ambiente.posicaoDaPlanta.luzRelativaPct}% da luz que há junto à fonte (${corpo.ambiente.posicaoDaPlanta.nivelEstimadoNaPlanta}).`
             : "Luz indireta adequada para a espécie." };
       case "chat": {

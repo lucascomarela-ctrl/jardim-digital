@@ -210,3 +210,7 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 @keyframes giro{to{transform:rotate(360deg)}}
 @keyframes ia-brilho{from{background-position:100% 0}to{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.giro,.campo-ia.ia-carregando .ia-sobre{animation-duration:3s}}
+/* Diagnóstico rodando em segundo plano (lista e ficha da planta) */
+.tag.diag-on{color:var(--acc-tx);border-color:var(--acc)}
+.card.diag-on{border-color:var(--acc)}
+.card.diag-on b .giro{margin-right:6px}
