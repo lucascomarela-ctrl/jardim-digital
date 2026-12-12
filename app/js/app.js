@@ -138,8 +138,8 @@ JD.app = {
   tela_plantas() {
     const u = JD.util;
     this.render(`
-      <div class="linha"><h2 class="cresce">Minhas plantas (${this.dados.plantas.length})</h2>
-        <button class="btn mini" onclick="JD.app.modalNovaPlanta()">📷 Nova</button></div>
+      <h2>Minhas plantas (${this.dados.plantas.length})</h2>
+      <button class="btn fab" onclick="JD.app.modalNovaPlanta()" aria-label="Nova planta">📷 Nova</button>
       ${this.dados.plantas.map((p) => {
         const c = p._calc || {}, amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
         return `<div class="card linha" onclick="JD.app.modalPlanta('${p.id}')" style="cursor:pointer">
@@ -149,7 +149,7 @@ JD.app = {
             ${amb ? `<span class="tag">📍 ${u.esc(amb.nome)}</span>` : ""}${(c.alertas || []).length ? `<span class="tag alerta">⚠️ ${c.alertas.length}</span>` : ""}${this.tagDiag(p)}
             <div class="saude"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div></div>
         </div>`;
-      }).join("") || `<div class="vazio"><div class="grande">📷</div>Tire uma foto da planta: o app identifica a espécie e monta a ficha técnica.</div>`}
+      }).join("") || `<div class="vazio"><div class="grande">📷</div>Tire uma foto da planta: o app identifica a espécie e monta a ficha técnica.</div>`}<div class="fab-folga"></div>
     `);
   },
 

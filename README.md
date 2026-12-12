@@ -14,7 +14,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 |---|---|
 | PWA instalável no celular (abre offline) | ✅ |
 | Logo e ícones para tela inicial (iPhone, Android) e favicon | ✅ |
-| Cadastro de plantas por foto, com ficha técnica | ✅ (IA real via Supabase; modo demo como reserva) |
+| Cadastro de plantas por foto, com ficha técnica | ✅ (IA real via Supabase; modo demo como reserva; botão "Nova" flutuante na lista) |
 | Ambientes (cômodos/varanda) com luz, orientação e dimensões | ✅ |
 | Mapa 3D do jardim (Three.js) com plantas coloridas pela saúde | ✅ |
 | Clima do local (Open-Meteo, sem chave) + localização | ✅ |
