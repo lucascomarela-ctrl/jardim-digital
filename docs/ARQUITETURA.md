@@ -23,7 +23,8 @@
 | `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca, chat), data, detalhe, geo (fotos e diagnósticos). No `chat`: papel (eu/ia), texto, fotos[], criadoEm (ordem da conversa); alterações feitas: alteracoes[], antes, eventosCriados, desfeito, especiePendente |
 | `adubos` | id, nome, npk, tipo (químico/orgânico), dose, foto |
 | `perfil` | xp, nivel, sequencia, conquistas, local {lat, lon, cidade}, workerUrl |
-| `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes) |
+| `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes). Só no aparelho: `JD.app.aquecerFichas` preenche em segundo plano ao abrir o app e a ficha da planta nunca espera por ela (`JD.app.fichaDa`) |
+| `kv` `mini:<assinatura>` | miniatura de 300 px de cada foto (`js/miniaturas.js`, `JD.mini.attrs`), só no aparelho, fora da sincronização e do backup |
 
 `fotos[]` (desde 04/12/2026): `{ id, img, tipo, geo, data }`, até 12 por planta ou ambiente. Tipos de planta: inteira, folhas, local; de ambiente: geral, janela, parede, piso. `foto` e `fotoGeo` continuam como capa (`JD.app.atualizarCapa`); dados antigos só com `foto` viram a primeira da lista (`JD.app.fotosDe`).
 Cuidados: sem evento de rega ou adubo a planta fica pendente (próxima = hoje); nada é contado a partir de `criadoEm`.

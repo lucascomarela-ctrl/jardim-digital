@@ -85,7 +85,7 @@ JD.db = (() => {
     async exportar() {
       const out = {};
       for (const s of STORES) out[s] = await this.todos(s);
-      out.kv = out.kv.filter((o) => o.id !== "conta" && !String(o.id).startsWith("sync:")); // sessão fica fora do backup
+      out.kv = out.kv.filter((o) => o.id !== "conta" && !String(o.id).startsWith("sync:") && !String(o.id).startsWith("mini:")); // sessão fica fora do backup (e as miniaturas, refeitas no aparelho)
       return out;
     },
     async importar(dados) {
