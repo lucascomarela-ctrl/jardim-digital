@@ -5,6 +5,7 @@
 //   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior? } → saúde + local adequado (até 12 fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
 //   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
+//   POST /plantaCasa   { imagem, existentes } → cômodos da planta baixa (retângulos em metros), portas, janelas e norte
 //   POST /chat         { planta, mensagens, fotosPlanta? } → { texto } (conversa sobre uma planta, com fotos)
 // "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 12 no diagnóstico e 6 no ambiente.
 
@@ -93,9 +94,38 @@ const ESQUEMAS = {
     janelasModelo: { type: "array", items: S({ parede: PAREDE, posicao: POSICAO, larguraM: num, alturaM: num, peitorilM: num }) },
     objetos: { type: "array", items: S({ nome: str, parede: { type: "string", enum: ["fundo", "esquerda", "direita", "frente", "centro"] }, posicao: POSICAO, larguraM: num, profundidadeM: num, alturaM: num }) },
   }),
+  plantaCasa: S({
+    resumo: str,
+    escalaConfiavel: { type: "boolean", description: "true se havia cotas ou escala legíveis; false se as medidas foram estimadas" },
+    norteGraus: { type: "number", description: "ângulo da seta do norte desenhada, em graus no sentido horário a partir do topo da imagem; -1 se não houver seta" },
+    comodos: { type: "array", items: S({
+      nome: str,
+      tipo: { type: "string", enum: ["sala", "quarto", "cozinha", "banheiro", "escritorio", "varanda", "quintal", "outro"] },
+      x: { type: "number", description: "metros, canto superior esquerdo do cômodo, a partir da esquerda do desenho" },
+      z: { type: "number", description: "metros, canto superior esquerdo do cômodo, a partir do topo do desenho" },
+      largura: { type: "number", description: "metros, medida horizontal no desenho" },
+      profundidade: { type: "number", description: "metros, medida vertical no desenho" },
+      aberturas: { type: "array", items: S({
+        parede: { type: "string", enum: ["fundo", "frente", "esquerda", "direita"], description: "fundo = lado de cima do retângulo no desenho, frente = lado de baixo" },
+        tipo: { type: "string", enum: ["janela", "porta", "vidro"], description: "vidro = porta de vidro de correr ou sacada" },
+        posicao: { type: "number", description: "0 a 1 do centro da abertura ao longo da parede: em cima e embaixo da esquerda para a direita; nas laterais de baixo para cima" },
+        larguraM: num,
+      }) },
+    }) },
+  }),
 };
 
 const PROMPTS = {
+  plantaCasa: (b) =>
+    `Esta imagem é a planta baixa de uma casa ou apartamento (desenho de arquiteto, folheto de lançamento ou rascunho à mão). ` +
+    `Leia cada cômodo como um retângulo alinhado ao desenho, com coordenadas em metros: origem no canto superior esquerdo da planta, x para a direita, z para baixo. ` +
+    `Os cômodos vizinhos devem encostar (a mesma coordenada na parede comum), sem sobrepor e sem vãos que não existam. ` +
+    `Use as cotas escritas (ex.: 3,20 x 4,10) ou a escala; sem cotas, estime pelo tamanho das portas (0,80 m) e marque escalaConfiavel = false. ` +
+    `Cômodo em L ou irregular: use o retângulo principal. Inclua varanda, área de serviço e corredor (tipo "outro" para corredor, hall e área de serviço). ` +
+    `Aberturas: janelas, portas e portas de vidro/sacada. Uma porta entre dois cômodos aparece só uma vez, em um deles. ` +
+    `Se houver uma seta do norte, informe o ângulo; senão -1.` +
+    (Array.isArray(b.existentes) && b.existentes.length ? `\nCômodos que a pessoa já cadastrou (use estes nomes quando forem o mesmo cômodo): ${JSON.stringify(b.existentes).slice(0, 800)}` : "") +
+    `\nPortuguês do Brasil.`,
   ficha: (b) =>
     `Você é agrônomo especialista em plantas ornamentais e de vaso no Brasil. Monte a ficha técnica da espécie "${b.nomeCientifico}"` +
     (b.nomePopular ? ` (conhecida como ${b.nomePopular})` : "") +
@@ -123,7 +153,7 @@ const PROMPTS = {
 };
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
-const MAX_IMAGENS = { diagnostico: 12, ambiente: 6 };
+const MAX_IMAGENS = { diagnostico: 12, ambiente: 6, plantaCasa: 1 };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });

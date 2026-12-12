@@ -166,3 +166,23 @@ button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 .ch-foto{position:relative;overflow:hidden;width:44px;padding:0;font-size:18px;margin:0;color:var(--tx);flex:none}
 .ch-foto input{position:absolute;inset:0;opacity:0;width:100%;min-height:0;margin:0;padding:0;cursor:pointer}
 .ch-enviar{width:48px;padding:0;font-size:18px;flex:none}
+/* Editor da planta da casa */
+dialog.largo{width:min(640px,98vw);max-width:98vw}
+.ec-desenho{margin-top:8px;border:1px solid var(--line2);border-radius:14px;background:#f6f3ec;overflow:hidden}
+#ec-svg{display:block;width:100%;height:46vh;touch-action:none}
+.ec-grade{stroke:#d9d3c6;stroke-width:.02}
+.ec-comodo rect{stroke:#3c3f3d;stroke-width:.12;cursor:grab}
+.ec-comodo rect.ec-ext{stroke:#7b8a6a;stroke-dasharray:.2 .12}
+.ec-comodo.on rect{stroke:#2f9e57;stroke-width:.16}
+.ec-nome{font:600 .34px system-ui;fill:#22302a;text-anchor:middle;pointer-events:none}
+.ec-med{font:.24px system-ui;fill:#5b6b62;text-anchor:middle;pointer-events:none}
+.ec-ab{stroke-width:.2;stroke-linecap:butt;pointer-events:none}
+.ec-janela{stroke:#3aa8ff}.ec-porta{stroke:#f6f3ec}.ec-vidro{stroke:#6fd6e8;stroke-dasharray:.18 .06}
+.ec-arco{fill:none;stroke:#8a6a4c;stroke-width:.03;pointer-events:none}
+.ec-bus{fill:rgba(255,255,255,.85);stroke:#3c3f3d;stroke-width:.03}
+.ec-n{fill:#22302a;text-anchor:middle;font-weight:700;font-family:system-ui}
+.ec-parede{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.ec-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ec-chips .tag{min-height:36px;padding:0 12px;font-size:14px;cursor:pointer;background:var(--card2);color:var(--tx)}
+.ec-chip.on{border-color:var(--acc);color:var(--acc-tx)}
+.ec-form{background:var(--card2);border-radius:12px;padding:8px 10px;margin-top:8px}

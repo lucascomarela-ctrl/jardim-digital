@@ -39,7 +39,7 @@ JD.jardim3d = {
 
     // ---------- Casa ----------
     const lista = ambientes.length ? ambientes : [{ id: "_", nome: "Meu jardim", tipo: "quintal", largura: 4, profundidade: 3, interno: false }];
-    const casa = JD.casa.montar(lista);
+    const casa = JD.casa.montar(lista, { norte: opts.norte });
     this._casa = casa;
     const cx = (casa.caixa.x0 + casa.caixa.x1) / 2, cz = (casa.caixa.z0 + casa.caixa.z1) / 2;
     const diag = Math.hypot(casa.caixa.x1 - casa.caixa.x0, casa.caixa.z1 - casa.caixa.z0);

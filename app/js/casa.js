@@ -19,13 +19,15 @@ JD.casa = {
   sobrepoe(a, b, e = 0.02) { return a.x0 < b.x1 - e && b.x0 < a.x1 - e && a.z0 < b.z1 - e && b.z0 < a.z1 - e; },
 
   // Monta a planta completa: posições, portas, paredes, janelas, norte
-  montar(ambientes) {
+  // opts.norte: norte medido (perfil.casaNorte, editor da planta); sem ele, o norte sai da orientação do cômodo principal
+  montar(ambientes, opts = {}) {
     const cs = ambientes.map((a, i) => ({ a, i, L: Math.max(1, +a.largura || 3), P: Math.max(1, +a.profundidade || 3), ext: this.externo(a) }));
     this.posicionar(cs);
     const portas = this.portas(cs);
     const paredes = this.paredes(cs, portas);
-    const norte = this.norte(cs, paredes);
+    const norte = opts.norte != null && isFinite(opts.norte) ? +opts.norte : this.norte(cs, paredes);
     this.janelas(cs, paredes, norte);
+    this.explicitas(cs, paredes, portas);
     const caixa = cs.reduce((b, c) => {
       const r = this.ret(c);
       return { x0: Math.min(b.x0, r.x0), x1: Math.max(b.x1, r.x1), z0: Math.min(b.z0, r.z0), z1: Math.max(b.z1, r.z1) };
@@ -140,6 +142,9 @@ JD.casa = {
         if (x1 - x0 >= 0.7) seg = { eixo: "z", em: z, de: x0, ate: x1 };
       }
       if (!seg) continue;
+      // cômodo levantado no editor (aberturas definidas): só vale a porta que a pessoa marcou
+      const levantado = Array.isArray(cs[i].a.aberturas) || Array.isArray(cs[j].a.aberturas);
+      if (levantado && cs[i].ext + cs[j].ext < 2) continue;
       const ext = cs[i].ext + cs[j].ext, len = seg.ate - seg.de;
       let tipo, w, centro;
       if (ext === 2) { tipo = "aberto"; w = len; centro = (seg.de + seg.ate) / 2; }
@@ -246,7 +251,7 @@ JD.casa = {
       return r.z1 - tt * c.P; // esquerda/direita: posicao 0 = frente
     };
     for (const c of cs) {
-      if (c.ext) continue;
+      if (c.ext || Array.isArray(c.a.aberturas)) continue; // levantado no editor: usa só as aberturas marcadas
       const doCom = paredes.filter((s) => s.c === c || (s.outro === c && s.tipo === "externa"));
       const fachadas = doCom.filter((s) => s.tipo === "externa" && (s.c === c ? !s.outro || s.outro.ext : true));
       const ladoDe = (s) => s.c === c ? s.lado : { fundo: "frente", frente: "fundo", esquerda: "direita", direita: "esquerda" }[s.lado];
@@ -276,6 +281,59 @@ JD.casa = {
         s.aberturas.push({ tipo: peit < 0.2 ? "janela-porta" : "janela", c: cc, w, peitoril: peit, altura: alt });
       }
     }
+  },
+
+  // Aberturas marcadas no editor da planta (ambiente.aberturas): entram exatamente onde a pessoa pôs.
+  // Porta ou porta de vidro numa parede entre dois cômodos vira passagem (e entra na lista de portas, para os móveis desviarem).
+  explicitas(cs, paredes, portas) {
+    for (const c of cs) {
+      if (!Array.isArray(c.a.aberturas)) continue;
+      const r = this.ret(c);
+      for (const ab of c.a.aberturas) {
+        const n = this.LADOS[ab.parede]; if (!n) continue;
+        const eixo = n[1] ? "z" : "x", em = n[1] ? (n[1] < 0 ? r.z0 : r.z1) : (n[0] < 0 ? r.x0 : r.x1);
+        const t = Math.min(1, Math.max(0, ab.posicao ?? 0.5));
+        const pos = eixo === "z" ? r.x0 + t * c.L : r.z1 - t * c.P;
+        const s = paredes.find((q) => (q.c === c || q.outro === c) && q.eixo === eixo && Math.abs(q.em - em) < 0.03 && pos > q.de - 0.01 && pos < q.ate + 0.01);
+        if (!s || s.tipo === "cerca") continue;
+        const w = Math.min(+ab.larguraM || 1, s.ate - s.de - 0.05);
+        if (w < 0.3) continue;
+        const cc = Math.min(s.ate - w / 2 - 0.02, Math.max(s.de + w / 2 + 0.02, pos));
+        if (s.aberturas.some((o) => Math.abs(o.c - cc) < (o.w + w) / 2 - 0.01)) continue;
+        if (ab.tipo === "porta" || ab.tipo === "vidro") {
+          const tipo = ab.tipo === "vidro" ? "vidro" : "porta";
+          s.aberturas.push({ tipo, c: cc, w, peitoril: 0, altura: tipo === "vidro" ? 2.2 : 2.1 });
+          portas.push({ eixo, em, de: s.de, ate: s.ate, tipo, w, centro: cc, a: s.c, b: s.outro || s.c, marcada: true });
+        } else {
+          const peit = Math.min(1.8, Math.max(0, ab.peitorilM ?? 1)), alt = Math.min(this.PE_DIREITO - 0.2 - peit, Math.max(0.3, ab.alturaM || 1.2));
+          s.aberturas.push({ tipo: peit < 0.2 ? "janela-porta" : "janela", c: cc, w, peitoril: peit, altura: alt });
+        }
+      }
+    }
+  },
+
+  // Distância da planta (pos local ao centro do cômodo) até a janela ou porta de vidro mais próxima do cômodo levantado.
+  // Devolve { tipo, distanciaM, lado, auto: true } no formato de planta.fonteLuz, ou null.
+  luzDaPosicao(pos, a, norte) {
+    if (!pos || !a || !Array.isArray(a.aberturas)) return null;
+    const L = +a.largura || 3, P = +a.profundidade || 3, ang = { fundo: 0, direita: 90, frente: 180, esquerda: 270 };
+    let melhor = null;
+    for (const ab of a.aberturas) {
+      if (ab.tipo !== "janela" && ab.tipo !== "vidro") continue;
+      const t = Math.min(1, Math.max(0, ab.posicao ?? 0.5)), w = (+ab.larguraM || 1) / 2;
+      let d;
+      if (ab.parede === "fundo" || ab.parede === "frente") {
+        const cx = -L / 2 + t * L, z = ab.parede === "fundo" ? -P / 2 : P / 2;
+        d = Math.hypot(Math.max(0, Math.abs(pos.x - cx) - w), pos.z - z);
+      } else {
+        const cz = P / 2 - t * P, x = ab.parede === "esquerda" ? -L / 2 : L / 2;
+        d = Math.hypot(Math.max(0, Math.abs(pos.z - cz) - w), pos.x - x);
+      }
+      if (!melhor || d < melhor.d) melhor = { d, ab };
+    }
+    if (!melhor) return null;
+    const rumo = (((ang[melhor.ab.parede] ?? 0) - (norte || 0)) % 360 + 360) % 360;
+    return { tipo: melhor.ab.tipo === "vidro" ? "porta" : "janela", distanciaM: +melhor.d.toFixed(2), lado: JD.sol.ponto8(rumo), auto: true };
   },
 
   dif: (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; },

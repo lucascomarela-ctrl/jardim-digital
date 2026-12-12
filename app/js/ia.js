@@ -61,6 +61,8 @@ JD.ia = {
   conversar: (planta, mensagens, fotosPlanta) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
   analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
+  // Planta baixa por foto: cômodos (retângulos em metros), portas e janelas por parede, seta do norte se houver
+  lerPlantaCasa: (imagem, existentes) => JD.ia.chamar("plantaCasa", { imagem, existentes }),
 
   async ficha(nomeCientifico, nomePopular) {
     const id = nomeCientifico.toLowerCase();
@@ -108,6 +110,18 @@ JD.ia = {
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
           frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };
+      case "plantaCasa": { // apartamento de 2 quartos plausível; nomes dos cômodos que a pessoa já tem, quando batem
+        const nome = (tipo, padrao) => (corpo.existentes || []).find((e) => e.tipo === tipo)?.nome || padrao;
+        return { demo: true, escalaConfiavel: true, norteGraus: -1, resumo: "Planta de exemplo (modo demo): ligue a IA para ler a sua.",
+          comodos: [
+            { nome: nome("sala", "Sala"), tipo: "sala", x: 0, z: 0, largura: 4.2, profundidade: 5, aberturas: [{ parede: "frente", tipo: "vidro", posicao: 0.5, larguraM: 2.4 }, { parede: "direita", tipo: "porta", posicao: 0.85, larguraM: 0.8 }] },
+            { nome: nome("varanda", "Varanda"), tipo: "varanda", x: 0, z: 5, largura: 4.2, profundidade: 1.5, aberturas: [] },
+            { nome: nome("cozinha", "Cozinha"), tipo: "cozinha", x: 0, z: -2.8, largura: 2.6, profundidade: 2.8, aberturas: [{ parede: "fundo", tipo: "janela", posicao: 0.5, larguraM: 1.2 }, { parede: "frente", tipo: "porta", posicao: 0.5, larguraM: 0.8 }] },
+            { nome: nome("outro", "Corredor"), tipo: "outro", x: 4.2, z: 0, largura: 1.1, profundidade: 5, aberturas: [{ parede: "direita", tipo: "porta", posicao: 0.25, larguraM: 0.8 }, { parede: "direita", tipo: "porta", posicao: 0.75, larguraM: 0.8 }] },
+            { nome: nome("quarto", "Quarto"), tipo: "quarto", x: 5.3, z: 0, largura: 3.2, profundidade: 3.1, aberturas: [{ parede: "fundo", tipo: "janela", posicao: 0.5, larguraM: 1.5 }] },
+            { nome: nome("banheiro", "Banheiro"), tipo: "banheiro", x: 5.3, z: 3.1, largura: 2.2, profundidade: 1.9, aberturas: [{ parede: "direita", tipo: "janela", posicao: 0.5, larguraM: 0.6 }] },
+          ] };
+      }
       case "ambiente":
         return { demo: true, tipo: corpo.tipo || "varanda", interno: corpo.tipo !== "varanda" && corpo.tipo !== "quintal", luz: "luz indireta",
           orientacaoProvavel: "N", larguraM: 3, profundidadeM: 2, janelas: ["parede do fundo"], pontosBonsParaPlantas: ["perto da janela, a 1 m do vidro"],

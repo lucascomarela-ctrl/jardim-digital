@@ -894,11 +894,12 @@ JD.app = {
     const dicas = {
       ver: "Gire com um dedo, aproxime com dois. Toque numa planta para ver a ficha. Anel azul = regar hoje.",
       plantas: "Arraste uma planta para outro lugar ou outro cômodo. A posição fica salva.",
-      comodos: "Arraste um cômodo: ele gruda na parede do vizinho e as portas aparecem sozinhas. Toque num cômodo para editar.",
+      comodos: "Arraste um cômodo: ele gruda na parede do vizinho. Para medidas, portas e janelas exatas, use 📐 Planta.",
     };
     const hAgora = new Date().getHours() + new Date().getMinutes() / 60;
     this.render(`
       <div class="linha"><h2 class="cresce">Jardim 3D</h2>
+        <button class="btn mini sec" onclick="JD.editorCasa.abrir()">📐 Planta</button>
         <button class="btn mini" onclick="JD.app.modalAmbiente()">＋ Ambiente</button></div>
       <div class="seg3d" role="tablist">
         <button data-modo="ver">👁️ Ver</button><button data-modo="plantas">🪴 Plantas</button><button data-modo="comodos">📐 Cômodos</button>
@@ -944,6 +945,8 @@ JD.app = {
       aoTocarComodo: (a) => this.modalAmbiente(a.id),
       aoMover: async (p, pos, amb) => {
         p.pos = pos; if (amb && amb.id !== "_") p.ambienteId = amb.id;
+        // cômodo levantado na planta: a distância até a janela sai da posição (sem apagar o que a pessoa digitou)
+        if (!p.fonteLuz || p.fonteLuz.auto) { const f = JD.casa.luzDaPosicao(pos, amb, JD.casa.montar(this.dados.ambientes, { norte: this.perfil.casaNorte }).norte); if (f) p.fonteLuz = f; }
         await JD.db.salvar("plantas", this.limpa(p));
         await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "mudanca", data: JD.util.hoje(), detalhe: `posição ${amb?.nome || ""}` });
         await this.recarregar(); JD.util.toast("Posição salva");
@@ -952,7 +955,7 @@ JD.app = {
         for (const a of lista) await JD.db.salvar("ambientes", this.limpa(a)); // cada um já vem com a posição (a.casa)
         await this.recarregar(); mostrarModo("comodos"); JD.util.toast("Planta da casa salva");
       },
-    }, { local: this.perfil.local, manterCamera: manter });
+    }, { local: this.perfil.local, manterCamera: manter, norte: this.perfil.casaNorte });
     requestAnimationFrame(() => { montar(false); textoSol(); });
   },
 
@@ -971,7 +974,7 @@ JD.app = {
       <div id="am-expo">${a.fotoGeo ? this.blocoExposicao(a.fotoGeo, "ambiente") : ""}</div>
       <label>Nome<input id="am-nome" value="${JD.util.esc(a.nome)}" placeholder="ex.: Varanda gourmet"></label>
       <div class="grade2">
-        <label>Tipo<select id="am-tipo">${sel(a.tipo, [["sala", "Sala"], ["quarto", "Quarto"], ["cozinha", "Cozinha"], ["banheiro", "Banheiro"], ["escritorio", "Escritório"], ["varanda", "Varanda"], ["quintal", "Quintal/jardim"]])}</select></label>
+        <label>Tipo<select id="am-tipo">${sel(a.tipo, [["sala", "Sala"], ["quarto", "Quarto"], ["cozinha", "Cozinha"], ["banheiro", "Banheiro"], ["escritorio", "Escritório"], ["varanda", "Varanda"], ["quintal", "Quintal/jardim"], ["outro", "Outro (corredor, área de serviço)"]])}</select></label>
         <label>Área<select id="am-int">${sel(a.interno, [[true, "Interna"], [false, "Externa"]])}</select></label>
         <label>Luz<select id="am-luz">${sel(a.luz, [["sombra", "Sombra"], ["meia-sombra", "Meia-sombra"], ["luz indireta", "Luz indireta"], ["sol pleno", "Sol pleno"]])}</select></label>
         <label>Janela voltada para<select id="am-ori">${sel(a.orientacao, [["N", "Norte"], ["L", "Leste"], ["S", "Sul"], ["O", "Oeste"]])}</select></label>
