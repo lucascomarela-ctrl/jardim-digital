@@ -41,6 +41,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
 | Cadastro com todas as fotos de uma vez, identificação pela planta e pelas folhas e primeiro diagnóstico ao salvar | ✅ (várias fotos na identificação dependem da publicação da função) |
+| Diagnóstico em segundo plano (fila, retomada ao reabrir) e fotos noturnas reconhecidas pelo horário e pelo sol | ✅ |
 | Chat com a IA por planta (dúvidas, fotos, contexto da planta, conversa sincronizada) | ✅ (precisa da publicação nova do servidor) |
 | Janelas fecham arrastando para baixo (alça no topo, pergunta antes de descartar dados) | ✅ |
 | Espécie por busca em catálogo de ~300 plantas (sem acento, tolera erro de digitação) e espécie fora do catálogo com ficha pela IA | ✅ |

@@ -602,7 +602,7 @@ JD.app = {
       <p class="sub" style="margin-top:10px">Já cuidou dela? Informe a data. Em branco, fica <b>pendente</b> até você registrar.</p>
       <div class="grade2"><label>Última rega<input id="np-rega" type="date" max="${JD.util.hoje()}"></label>
         <label>Último adubo<input id="np-adubo" type="date" max="${JD.util.hoje()}"></label></div>
-      <label class="np-diag"><input type="checkbox" id="np-diag" checked style="width:auto;min-height:0"> 🩺 Fazer o primeiro diagnóstico com as fotos ao salvar</label>
+      <label class="np-diag"><input type="checkbox" id="np-diag" checked style="width:auto;min-height:0"> 🩺 Fazer o primeiro diagnóstico com as fotos ao salvar (em segundo plano)</label>
       <p class="erro-form" id="np-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
@@ -869,7 +869,8 @@ JD.app = {
         const refazer = !this.$("#ed-diag-box").hidden && this.$("#ed-diag").checked && eventos.some((e) => e.detalhe.startsWith("espécie"));
         await this.recarregar();
         JD.util.toast("Dados da planta atualizados");
-        if (refazer) this.reanalisar(id); else this.modalPlanta(id);
+        if (refazer) await this.reanalisar(id); // roda em segundo plano; a ficha mostra "analisando"
+        this.modalPlanta(id);
       } catch (e) {
         console.error(e); erroEl.textContent = "Não consegui salvar: " + (e?.message || e);
         btn.disabled = false; btn.textContent = "Salvar";
