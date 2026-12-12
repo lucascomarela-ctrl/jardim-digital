@@ -72,5 +72,16 @@ jobs:
           # "sim" liga a confirmação por e-mail ao criar conta (ver docs/CONTA-UNICA.md)
           CONFIRMAR_EMAIL: ${{ vars.CONFIRMAR_EMAIL }}
         run: supabase secrets set --remote="$PROJETO" --yes ANTHROPIC_API_KEY="$ANTHROPIC_API_KEY" PLANTNET_API_KEY="$PLANTNET_API_KEY" CONFIRMAR_EMAIL="${CONFIRMAR_EMAIL:-nao}"
+      - name: Chaves dos avisos (VAPID), geradas uma única vez
+        # O par de chaves do Web Push é criado aqui na primeira publicação e guardado só nos secrets da função.
+        # Ninguém precisa copiar nada; se as chaves já existem, nada muda (trocar invalidaria os avisos ligados).
+        run: |
+          tem=$(curl -sS --fail-with-body -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJETO/secrets" | jq -r '[.[].name] | index("VAPID_PRIVADA") != null')
+          if [ "$tem" = "true" ]; then echo "Chaves dos avisos já cadastradas."; exit 0; fi
+          chaves=$(npx -y web-push@3.6.7 generate-vapid-keys --json)
+          echo "::add-mask::$(echo "$chaves" | jq -r .privateKey)"
+          echo "$chaves" | jq '[{name:"VAPID_PUBLICA",value:.publicKey},{name:"VAPID_PRIVADA",value:.privateKey},{name:"VAPID_CONTATO",value:"https://github.com/lucascomarela-ctrl/jardim-digital"}]' \
+            | curl -sS --fail-with-body -X POST -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @- "https://api.supabase.com/v1/projects/$PROJETO/secrets" > /dev/null
+          echo "Chaves dos avisos criadas."
       - name: Publicar a função ia
         run: supabase functions deploy ia --remote="$PROJETO" --no-verify-jwt --yes

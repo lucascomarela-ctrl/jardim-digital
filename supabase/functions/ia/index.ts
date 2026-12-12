@@ -4,8 +4,9 @@
 // URL e chaves do próprio Supabase (para login e Storage) já vêm no ambiente da função.
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
 import { criarTratador } from "../_shared/nucleo.js";
 import { criarRotasDados } from "../_shared/dados.js";
 
-const tratar = criarTratador(Anthropic, criarRotasDados(createClient));
+const tratar = criarTratador(Anthropic, criarRotasDados(createClient, webpush));
 Deno.serve((request) => tratar(request, Deno.env.toObject()));
