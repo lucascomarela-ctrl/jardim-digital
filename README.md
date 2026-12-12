@@ -40,6 +40,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Planta da casa precisa: foto da planta baixa lida pela IA, editor 2D (medidas, portas e janelas por parede) e norte pela bússola | ✅ (leitura pela IA depende do deploy da função) |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
+| Diagnóstico organizado: veredito, problemas ligando sinal, causa e ação com prazo, dados medidos, o que está bem e riscos | ✅ |
 | Cadastro com todas as fotos de uma vez, identificação pela planta e pelas folhas e primeiro diagnóstico ao salvar | ✅ (várias fotos na identificação dependem da publicação da função) |
 | Diagnóstico em segundo plano (fila, retomada ao reabrir) e fotos noturnas reconhecidas pelo horário e pelo sol | ✅ |
 | Cadastro pré-preenchido (ambiente, luz e vaso) pelas outras plantas e pelas fotos | ✅ |

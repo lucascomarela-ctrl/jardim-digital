@@ -100,9 +100,13 @@ JD.ia = {
           forma: e.forma || "arbusto", corFolhas: "#" + (e.cor || 0x3f9f5a).toString(16).padStart(6, "0"), corFlores: e.corFlor != null ? "#" + e.corFlor.toString(16).padStart(6, "0") : "", alturaTipicaVasoM: 0.6 };
       }
       case "diagnostico":
-        return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
-          sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
-          localAdequado: true, urgencia: "baixa",
+        return { demo: true, saude: 78, resumo: "Planta em bom estado; o único ponto de atenção são pontas levemente secas.", urgencia: "baixa",
+          evolucao: corpo.anterior ? "igual" : "primeiro",
+          problemas: [{ titulo: "Pontas secas", gravidade: "baixa", sinal: "Pontas de duas folhas levemente secas", base: "foto 1", causa: "Ar seco ou rega irregular",
+            certeza: "media", acao: "Regar sempre que os 2 cm de cima do substrato secarem e borrifar as folhas nos dias secos", quando: "esta semana" }],
+          riscos: [{ titulo: "Encharcamento", porque: "Se a água acumular no prato, a raiz pode apodrecer", prevencao: "Esvaziar o prato 15 minutos depois de regar" }],
+          pontosBons: ["Folha nova se abrindo", "Sem sinais de pragas"],
+          localAdequado: true,
           localComentario: (corpo.imagens || []).length && corpo.imagens.every((f) => f.luzNatural && f.luzNatural !== "dia")
             ? "As fotos foram tiradas à noite, com luz artificial, então a luz do local foi estimada pela distância até a janela e pela orientação, não pela foto."
             : corpo.ambiente?.posicaoDaPlanta

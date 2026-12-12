@@ -72,15 +72,34 @@ const ESQUEMAS = {
     corFlores: { type: "string", description: "cor típica das flores em hexadecimal, ou vazio se não floresce em casa" },
     alturaTipicaVasoM: num,
   }),
+  // Diagnóstico organizado: veredito, problemas atuais (cada um liga sinal → causa → ação), riscos sem sinal e o que está bem
   diagnostico: S({
-    saude: { type: "number", description: "0 a 100" },
-    resumo: str,
-    sinais: lista,
-    causasProvaveis: lista,
-    acoes: lista,
-    localAdequado: { type: "boolean" },
-    localComentario: str,
+    saude: { type: "number", description: "0 a 100, coerente com a gravidade dos problemas" },
+    resumo: { type: "string", description: "veredito em 1 ou 2 frases: estado geral e o problema principal (ou que está tudo bem)" },
     urgencia: { type: "string", enum: ["nenhuma", "baixa", "media", "alta"] },
+    evolucao: { type: "string", enum: ["primeiro", "melhorou", "igual", "piorou"], description: "comparado ao diagnóstico anterior; 'primeiro' se não houver" },
+    problemas: {
+      type: "array",
+      description: "só problemas ATUAIS, com sinal visto nas fotos ou dado medido; do mais grave para o menos grave; vazio se não houver",
+      items: S({
+        titulo: { type: "string", description: "nome curto do problema, ex. 'Luz insuficiente'" },
+        gravidade: { type: "string", enum: ["alta", "media", "baixa"] },
+        sinal: { type: "string", description: "o que foi observado de fato" },
+        base: { type: "string", description: "onde se viu: 'foto 2', 'fotos 1 e 3' ou o dado medido usado" },
+        causa: { type: "string", description: "causa provável desse sinal" },
+        certeza: { type: "string", enum: ["alta", "media", "baixa"] },
+        acao: { type: "string", description: "uma ação concreta que resolve a causa" },
+        quando: { type: "string", enum: ["hoje", "esta semana", "acompanhar"] },
+      }),
+    },
+    riscos: {
+      type: "array",
+      description: "riscos possíveis SEM sinal atual (ex. substrato que pode reter água); não repetir o que já está em problemas",
+      items: S({ titulo: str, porque: str, prevencao: str }),
+    },
+    pontosBons: { type: "array", items: str, description: "o que está bem (folha nova, sem pragas...), frases curtas" },
+    localAdequado: { type: "boolean" },
+    localComentario: { type: "string", description: "uma frase sobre o local, citando os dados medidos se houver" },
   }),
   adubo: S({
     nome: str, marca: str, npk: str,
@@ -187,7 +206,15 @@ const PROMPTS = {
     `diga em localComentario que a luz foi estimada por esses dados e não pela foto.\n` +
     `Planta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
     (b.anterior ? `Diagnóstico anterior desta mesma planta (compare e diga no resumo se melhorou, piorou ou ficou igual): ${JSON.stringify(b.anterior).slice(0, 1500)}\n` : "") +
-    `Diga se o local é adequado para a espécie (luz, vento, sol direto). Ações práticas e curtas, em português do Brasil.`,
+    `Diga se o local é adequado para a espécie (luz, vento, sol direto).\n` +
+    `Regras de organização e lógica:\n` +
+    `- Cada item de "problemas" precisa de um sinal real, visto numa foto (diga qual, pela numeração "Foto N") ou de um dado medido (distância, luz relativa, horas de sol). ` +
+    `Sem sinal, não é problema: vai para "riscos", com o porquê e como prevenir. Nunca liste como causa algo que não explica um sinal observado.\n` +
+    `- Um problema por causa. Junte sinais da mesma causa no mesmo item. Ordene do mais grave para o menos grave.\n` +
+    `- Cada problema tem uma ação concreta e específica (quanto, onde, como), ligada à causa, e quando fazer: "hoje" se a planta corre risco, "esta semana" se precisa de ajuste, "acompanhar" se é só observar.\n` +
+    `- Não repita o mesmo assunto em problemas, riscos e pontos bons. Conselho genérico de cuidado (regar só com substrato seco etc.) só entra se ligado a um sinal ou risco.\n` +
+    `- "pontosBons" lista o que está saudável. "saude" e "urgencia" devem bater com a gravidade dos problemas (sem problemas: saude alta, urgencia nenhuma).\n` +
+    `Textos curtos, em português do Brasil, sem travessões.`,
   adubo: () =>
     `Leia o rótulo/embalagem deste fertilizante. Extraia nome, marca, NPK (formato N-P-K), tipo, dose e frequência recomendadas. ` +
     `Se não estiver legível, use "desconhecido". Português do Brasil.`,
