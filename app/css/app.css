@@ -147,31 +147,6 @@ button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 /* Diagnóstico na ficha e chat com a IA por planta */
 .hist-diag{padding:8px 0;border-top:1px solid var(--line)}
 .hist-diag b{display:block;font-size:13.5px}.hist-diag .sub{display:block}
-.chat{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;
-  height:calc(88dvh - 330px);min-height:220px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
-.msg{max-width:86%;padding:8px 12px;border-radius:16px;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
-.msg p{margin:0 0 6px}.msg p:last-child{margin-bottom:0}
-.msg ul{margin:4px 0 6px;padding-left:18px}
-.msg.eu{align-self:flex-end;background:var(--acc-soft);border:1px solid var(--line2);border-bottom-right-radius:6px}
-.msg.ia{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
-.msg.digitando{color:var(--dim);font-style:italic}
-.msg.erro{border-color:rgba(255,138,101,.5)}.msg.erro .btn{margin-top:6px}
-.msg-fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:6px}
-.msg-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
-.msg-fotos img:only-child{grid-column:span 2;aspect-ratio:auto;max-height:220px}
-.ch-anexos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
-.ch-anexos:empty{display:none}
-.ch-mfoto{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--line2)}
-.ch-mfoto img{width:100%;height:100%;object-fit:cover;display:block}
-.ch-x{position:absolute;top:0;right:0;width:44px;height:44px;background:none;border:0;padding:0;display:flex;justify-content:flex-end;align-items:flex-start}
-.ch-x i{font-style:normal;font-size:12px;line-height:20px;width:20px;height:20px;margin:2px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;text-align:center}
-.ch-galeria{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:6px;min-height:44px}
-.ch-galeria input{width:20px;min-height:20px;height:20px;margin:0;flex:none}
-.ch-caixa{display:flex;gap:6px;align-items:flex-end;margin-top:4px}
-.ch-caixa textarea{flex:1;margin:0;resize:none;max-height:120px;line-height:1.4}
-.ch-foto{position:relative;overflow:hidden;width:44px;padding:0;font-size:18px;margin:0;color:var(--tx);flex:none}
-.ch-foto input{position:absolute;inset:0;opacity:0;width:100%;min-height:0;margin:0;padding:0;cursor:pointer}
-.ch-enviar{width:48px;padding:0;font-size:18px;flex:none}
 /* Editor da planta da casa */
 dialog.largo{width:min(640px,98vw);max-width:98vw}
 .ec-desenho{margin-top:8px;border:1px solid var(--line2);border-radius:14px;background:#f6f3ec;overflow:hidden}
@@ -340,3 +315,57 @@ body:has(#modal[open]) .barra-sel{display:none}
 .partida .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .partida .chip{min-width:0;padding:0 4px;font-size:13.5px;line-height:1.2}
 .partida .chips.dois{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Chat da planta: tela cheia, campo de digitação fixo embaixo (acompanha o teclado do iPhone) */
+dialog.modal-chat #modal-corpo{padding:0;overflow:hidden}
+.ch-tela{display:flex;flex-direction:column;height:88dvh;max-height:88dvh;min-height:0}
+.ch-topo{display:flex;align-items:center;gap:8px;padding:22px 8px 8px;border-bottom:1px solid var(--line);flex:none}
+.ch-topo .thumb{width:40px;height:40px;border-radius:12px;font-size:20px}
+.ch-topo .cresce{display:flex;flex-direction:column;min-width:0}
+.ch-nome{font:600 16px var(--fd);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-topo small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch-voltar{font-size:30px;line-height:1;color:var(--acc-tx)}
+.ch-origem{display:flex;align-items:flex-start;gap:6px;margin:8px 10px 0;padding:8px 4px 8px 10px;border:1px solid var(--line2);border-left:4px solid var(--acc);border-radius:12px;background:var(--card2);flex:none}
+.ch-origem b{display:block;font-size:13.5px}.ch-origem .sub{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px}
+.ch-origem .ico{min-width:40px;min-height:40px;font-size:15px}
+.chat{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;padding:12px 10px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ch-dia{align-self:center;margin:6px 0 2px}
+.ch-dia span{font-size:11.5px;color:var(--dim);background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+.msg{position:relative;max-width:84%;padding:8px 12px 6px;border-radius:18px;font-size:15px;line-height:1.45;overflow-wrap:anywhere}
+.msg p{margin:0 0 6px}.msg p:last-of-type{margin-bottom:2px}
+.msg ul{margin:4px 0 6px;padding-left:18px}
+.msg.eu{align-self:flex-end;background:#2c5a3c;color:var(--tx);border-bottom-right-radius:6px}
+.msg.ia{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg-pe{display:block;text-align:right;font-size:10.5px;color:var(--dim);margin-top:2px}
+.msg.eu .msg-pe{color:#b9d6c1}
+.msg-origem{display:inline-block;font-size:11.5px;color:var(--acc-tx);margin-bottom:4px}
+.msg.digitando{display:flex;gap:4px;padding:12px 14px}
+.msg.digitando i{width:7px;height:7px;border-radius:50%;background:var(--dim);animation:digita 1.2s infinite ease-in-out}
+.msg.digitando i:nth-child(2){animation-delay:.15s}.msg.digitando i:nth-child(3){animation-delay:.3s}
+@keyframes digita{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+.msg.erro{border-color:rgba(255,138,101,.5)}.msg.erro .btn{margin-top:6px}
+.msg-fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin:2px -4px 6px}
+.msg-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+.msg-fotos img:only-child{grid-column:span 2;aspect-ratio:4/3;max-height:240px}
+.ch-rodape{flex:none;border-top:1px solid var(--line);padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:var(--card)}
+.ch-atalhos{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.ch-atalhos::-webkit-scrollbar{display:none}
+.ch-atalhos:empty{display:none}
+.ch-atalhos .chip{flex:none;white-space:nowrap;min-height:38px;font-size:13.5px;color:var(--acc-tx);border-color:var(--line2);background:var(--card2)}
+.ch-anexos{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px}
+.ch-anexos:empty{display:none}
+.ch-mfoto{position:relative;width:60px;height:60px;border-radius:10px;overflow:hidden;border:1px solid var(--line2)}
+.ch-mfoto img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-x{position:absolute;top:0;right:0;width:44px;height:44px;background:none;border:0;padding:0;display:flex;justify-content:flex-end;align-items:flex-start}
+.ch-x i{font-style:normal;font-size:12px;line-height:20px;width:20px;height:20px;margin:2px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;text-align:center}
+.ch-galeria{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:0 0 4px;min-height:36px}
+.ch-galeria input{width:20px;min-height:20px;height:20px;margin:0;flex:none}
+.ch-caixa{display:flex;gap:6px;align-items:flex-end}
+.ch-caixa textarea{flex:1;margin:0;resize:none;max-height:130px;line-height:1.4;border-radius:22px;padding:10px 14px;background:var(--bg)}
+.ch-foto,.ch-enviar{position:relative;overflow:hidden;flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:18px;margin:0;padding:0;border:0}
+.ch-foto{background:var(--card2);border:1px solid var(--line2)}
+.ch-foto input{position:absolute;inset:0;opacity:0;width:100%;min-height:0;margin:0;padding:0;cursor:pointer}
+.ch-enviar{background:var(--acc);color:#0B2313;font-weight:700}
+.ch-enviar:disabled{opacity:.5}
+/* Diagnóstico → chat */
+.diag-chat{margin-top:10px}
+.diag-perguntar{margin-top:8px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--acc-tx);font-size:13px;font-weight:600}
