@@ -369,3 +369,10 @@ dialog.modal-chat #modal-corpo{padding:0;overflow:hidden}
 /* Diagnóstico → chat */
 .diag-chat{margin-top:10px}
 .diag-perguntar{margin-top:8px;min-height:36px;padding:0 10px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--acc-tx);font-size:13px;font-weight:600}
+.item-acoes{display:flex;flex-direction:column;gap:4px;flex:none;align-items:stretch}
+.item-acoes .btn.sec{font-size:12.5px;min-height:36px}
+.data-cuidado{margin-top:10px}
+.data-cuidado>b{font-size:14px}
+.data-cuidado .chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.data-cuidado .chip{min-width:0;padding:0 4px;font-size:13.5px;line-height:1.2}
+.data-outra{font-size:13px;color:var(--dim);margin-top:6px}

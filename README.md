@@ -54,6 +54,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Ponto de partida da agenda (última rega por cômodo, adubo espalhado em 2 semanas), Hoje agrupado por cômodo e ações do diagnóstico como tarefas | ✅ |
 | Plantas com busca, filtros, agrupamento por local, rega e adubo, e seleção para registrar cuidados ou mover várias de uma vez | ✅ |
 | Desfazer em todo registro de cuidado | ✅ |
+| Rega que aprende o ritmo de cada planta ("Ainda úmida" adia e alonga, regar antes encurta) e datas de cuidado por toque | ✅ |
 | Cabeçalho fixo respeitando a área do relógio do iPhone e telas sem cortes a 320 px | ✅ |
 | Conversa com a IA a partir do diagnóstico (geral ou por problema) e chat em tela cheia que continua a conversa anterior com resumo | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
