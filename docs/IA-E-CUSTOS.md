@@ -17,7 +17,7 @@ Pesquisa feita em 02/12/2026. Preços em dólar, conferir nas páginas oficiais 
 - Imagem reduzida para 1024 px ≈ 1.400 tokens; prompt ≈ 600 tokens; resposta JSON ≈ 700 tokens.
 - (2.000 × 0,10 + 700 × 0,50) / 1.000.000 ≈ **US$ 0,00055 por análise** — cerca de **R$ 0,003**.
 - 1.000 fotos/mês ≈ US$ 0,55. Mesmo com muitos usuários, a IA é o menor custo do app.
-- Diagnóstico e ambiente com várias fotos: até 5 (diagnóstico) ou 6 (ambiente) imagens por chamada, cerca de US$ 0,0015 por análise. Continua irrisório.
+- Diagnóstico e ambiente com várias fotos: até 12 (diagnóstico, salvas em 800 px) ou 6 (ambiente) imagens por chamada, cerca de US$ 0,0015 por análise. Continua irrisório.
 - Reanálise com todas as fotos: até 12 imagens reduzidas para 800 px (≈ 850 tokens cada), cerca de US$ 0,0015 por reanálise.
 - Chat por planta: cada pergunta reenvia só as últimas 16 mensagens em texto, as fotos da mensagem atual (até 4, 800 px) e 3 fotos da galeria em 512 px, com resposta de até 1.200 tokens. Fica entre US$ 0,0005 e US$ 0,002 por pergunta.
 
