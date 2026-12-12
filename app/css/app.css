@@ -271,3 +271,10 @@ label.sugerido{color:var(--acc-tx)}
 .ch-alt ul{margin:4px 0 6px;padding-left:18px}
 .ch-alt.pendente{border-color:var(--adubo)}
 .ch-alt.desfeito{opacity:.7}
+/* Botão flutuante "Nova" da aba Plantas: fica acima da barra de abas, alinhado à coluna do app
+   (máx. 560 px) e respeitando a área segura do iPhone. A folga no fim da lista evita cobrir o último cartão. */
+.fab{position:fixed;z-index:7;right:max(16px,calc(50% - 264px));bottom:calc(76px + env(safe-area-inset-bottom));
+  min-height:52px;padding:0 20px;border-radius:999px;font-size:15.5px;box-shadow:0 6px 18px rgba(0,0,0,.45),0 0 0 1px rgba(11,35,19,.35)}
+.fab:active{transform:scale(.96)}
+.fab-folga{height:64px}
+body:has(#modal[open]) .fab{display:none}
