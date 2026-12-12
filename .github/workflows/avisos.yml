@@ -39,9 +39,11 @@ jobs:
         env:
           FORCAR: ${{ inputs.forcar && 'true' || 'false' }}
         run: |
-          chave=$(curl -sS --fail-with-body -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJETO/api-keys?reveal=true" \
-            | jq -r '((map(select(.name == "service_role"))[0]) // (map(select(.type == "secret"))[0]) | .api_key) // empty')
+          escolhida=$(curl -sS --fail-with-body -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$PROJETO/api-keys?reveal=true" \
+            | jq -c '(map(select(.name == "service_role"))[0]) // (map(select(.type == "secret"))[0]) // {}')
+          chave=$(echo "$escolhida" | jq -r '.api_key // empty')
           echo "::add-mask::$chave"
+          echo "Chave usada: $(echo "$escolhida" | jq -r '(.name // "?") + " (" + (.type // "legada") + ")"')"
           if [ -z "$chave" ] || [ "$chave" = "null" ]; then echo "::error::Não consegui ler a chave secreta do projeto."; exit 1; fi
           curl -sS --fail-with-body -X POST "https://$PROJETO.supabase.co/functions/v1/ia/avisos/enviar" \
             -H "Authorization: Bearer $chave" -H "Content-Type: application/json" --data "{\"forcar\": $FORCAR}"
