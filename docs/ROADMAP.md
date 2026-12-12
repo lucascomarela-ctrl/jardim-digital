@@ -24,6 +24,7 @@
 - [x] Jardim 3D como planta da casa: cômodos encostados, paredes, portas, janelas, pisos por tipo, móveis em peças, sombras e sol pela hora (12/12/2026).
 - [x] Miniaturas por espécie com folhas desenhadas (costela-de-adão, espada, jiboia, orquídea…) e vaso pelo material e diâmetro (12/12/2026).
 - [x] Levantamento preciso: planta baixa por foto (IA), editor 2D com portas e janelas por parede e norte pela bússola (12/12/2026).
+- [x] Casa montada pelas fotos de cada parede (IA + bússola + portas ligando os cômodos), 12/12/2026.
 - [ ] Cruzar o sol da cena com cada planta (horas de sol no ponto exato, sombra das paredes).
 - [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D). A distância até a janela já calcula o sol que alcança a planta (12/12/2026); falta tirar essa distância da posição no 3D.
 

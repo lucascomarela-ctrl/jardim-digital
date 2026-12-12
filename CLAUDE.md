@@ -22,7 +22,7 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   Rega e adubo sem registro ficam pendentes: nunca contar cuidados a partir da data do cadastro.
 - Chat com a IA por planta: cada mensagem é um evento `tipo: "chat"` (papel eu/ia, texto, fotos, criadoEm). Filtrar `chat` em listas de histórico. Custo: só a última mensagem leva fotos (até 4, 800 px); limites em `CHAT` no `nucleo.js`.
 - A miniatura 3D vem de `JD.plantas3d.modeloDe` (campo opcional `especie.modelo3d`, nome científico ou `forma`); espécie nova na base local precisa de `forma` (e `corFlor` se florir).
-- Jardim 3D é a planta da casa (`js/casa.js`): ambiente guarda `casa {x,z}`, `vizinho {id,lado}` e, quando levantado no editor (`js/editorCasa.js`), `aberturas[]`; o norte medido fica em `perfil.casaNorte`. Peças novas na cena devem passar por `JD.jardim3d.fundir` (uma malha por material) para manter poucas chamadas de desenho no iPhone.
+- Jardim 3D é a planta da casa (`js/casa.js`): ambiente guarda `casa {x,z}`, `vizinho {id,lado}` e, quando levantado pela vistoria por fotos (`js/vistoria.js`, caminho principal) ou pelo editor opcional (`js/editorCasa.js`), `aberturas[]` (com `levaPara` nas portas) e `vistoria`; o norte medido fica em `perfil.casaNorte`. Peças novas na cena devem passar por `JD.jardim3d.fundir` (uma malha por material) para manter poucas chamadas de desenho no iPhone.
 - Dados no servidor: todo registro gravado passa por `JD.db.salvar` (carimba `_t` e sincroniza). Nunca gravar direto no
   IndexedDB fora de `db.js`. Store nova que precise ir para o servidor: incluir em `SINC` (db.js) e em `STORES` (dados.js).
 - Logo: fonte em `app/icons/icon.svg` (cantos arredondados) e `icon-maskable.svg`. Ao mudar a arte, gerar de novo os PNGs
