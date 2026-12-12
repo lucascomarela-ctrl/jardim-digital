@@ -36,6 +36,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Distância da planta até a janela ou fonte de luz: estima a luz e o sol direto que chegam nela e entra na rega, nos alertas e no diagnóstico | ✅ |
 | Jardim 3D como planta da casa: cômodos encostados com paredes, portas e janelas, pisos por tipo de cômodo, móveis e sol pela hora | ✅ |
 | Miniaturas 3D por espécie (costela-de-adão recortada, espada listrada, jiboia pendente, orquídea com haste…) e vaso pelo material e diâmetro | ✅ |
+| Casa montada pelas fotos: uma foto por parede de cada cômodo; a IA mede, acha janelas e portas e liga os cômodos pelas portas; bússola orienta as paredes | ✅ (leitura real depende do deploy da função) |
 | Planta da casa precisa: foto da planta baixa lida pela IA, editor 2D (medidas, portas e janelas por parede) e norte pela bússola | ✅ (leitura pela IA depende do deploy da função) |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Chat com a IA por planta (dúvidas, fotos, contexto da planta, conversa sincronizada) | ✅ (precisa da publicação nova do servidor) |
@@ -67,6 +68,7 @@ app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
   js/moveis.js      móveis montados em peças (sofá, cama, mesa, estante, bancada…)
   js/plantas3d.js   miniaturas por espécie e vasos
   js/jardim3d.js    cena 3D (Three.js): luz, sombras, câmera, gestos e modos
+  js/vistoria.js    vistoria por fotos: uma foto por parede, leitura pela IA e casa montada pelas portas
   js/editorCasa.js  editor da planta da casa (vista de cima): foto da planta baixa, aberturas e norte
   js/gamificacao.js XP, níveis, conquistas
   js/app.js         telas e navegação

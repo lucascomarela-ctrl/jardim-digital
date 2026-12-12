@@ -894,13 +894,16 @@ JD.app = {
     const dicas = {
       ver: "Gire com um dedo, aproxime com dois. Toque numa planta para ver a ficha. Anel azul = regar hoje.",
       plantas: "Arraste uma planta para outro lugar ou outro cômodo. A posição fica salva.",
-      comodos: "Arraste um cômodo: ele gruda na parede do vizinho. Para medidas, portas e janelas exatas, use 📐 Planta.",
+      comodos: "Arraste um cômodo: ele gruda na parede do vizinho. O jeito certo é 📸 Fotos dos cômodos: a casa se monta pelas fotos.",
     };
     const hAgora = new Date().getHours() + new Date().getMinutes() / 60;
     this.render(`
       <div class="linha"><h2 class="cresce">Jardim 3D</h2>
-        <button class="btn mini sec" onclick="JD.editorCasa.abrir()">📐 Planta</button>
         <button class="btn mini" onclick="JD.app.modalAmbiente()">＋ Ambiente</button></div>
+      ${(() => { const t = this.dados.ambientes.length, f = this.dados.ambientes.filter((a) => a.vistoria).length;
+        return !t || f < t ? `<div class="card" style="margin-top:8px"><b>📸 ${!t ? "Monte sua casa pelas fotos" : f ? `Faltam ${t - f} cômodo(s)` : "O 3D ainda é um palpite"}</b><p class="sub">Fotografe as paredes de cada cômodo: a IA mede, acha janelas e portas e monta a casa sozinha.</p>
+          <div class="acoes" style="justify-content:flex-start;margin-top:8px"><button class="btn mini" onclick="JD.vistoria.abrir()">📸 Montar pelas fotos</button></div></div>` : "";
+      })()}
       <div class="seg3d" role="tablist">
         <button data-modo="ver">👁️ Ver</button><button data-modo="plantas">🪴 Plantas</button><button data-modo="comodos">📐 Cômodos</button>
       </div>
@@ -909,6 +912,7 @@ JD.app = {
       <div class="sol3d"><span>☀️</span><input type="range" id="j-hora" min="5" max="19.5" step="0.25" value="${j.hora ?? Math.min(19.5, Math.max(5, hAgora))}" aria-label="Hora do sol">
         <b id="j-hora-tx"></b><button class="btn mini sec" id="j-agora">Agora</button></div>
       <div id="j-org" class="acoes" style="justify-content:flex-start;margin-top:8px"></div>
+      <div class="acoes" style="justify-content:flex-start;margin-top:4px"><button class="btn mini sec" onclick="JD.vistoria.abrir()">📸 Fotos dos cômodos</button><button class="btn mini sec" onclick="JD.editorCasa.abrir()">📐 Ajuste fino</button></div>
       <h2>Ambientes</h2>
       ${this.dados.ambientes.map((a) => `<div class="card linha" onclick="JD.app.modalAmbiente('${a.id}')" style="cursor:pointer">
         ${a.foto ? `<img class="thumb" src="${a.foto}" alt="">` : `<div class="thumb">${a.interno === false ? "🌤️" : "🏠"}</div>`}

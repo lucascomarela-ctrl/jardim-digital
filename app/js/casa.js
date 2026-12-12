@@ -286,16 +286,19 @@ JD.casa = {
   // Aberturas marcadas no editor da planta (ambiente.aberturas): entram exatamente onde a pessoa pôs.
   // Porta ou porta de vidro numa parede entre dois cômodos vira passagem (e entra na lista de portas, para os móveis desviarem).
   explicitas(cs, paredes, portas) {
-    for (const c of cs) {
+    // portas primeiro (ligam os cômodos), janelas depois; janela que cairia numa divisória entre dois cômodos internos é ignorada
+    for (const fase of ["porta", "janela"]) for (const c of cs) {
       if (!Array.isArray(c.a.aberturas)) continue;
       const r = this.ret(c);
       for (const ab of c.a.aberturas) {
+        if ((ab.tipo === "janela") !== (fase === "janela")) continue;
         const n = this.LADOS[ab.parede]; if (!n) continue;
         const eixo = n[1] ? "z" : "x", em = n[1] ? (n[1] < 0 ? r.z0 : r.z1) : (n[0] < 0 ? r.x0 : r.x1);
         const t = Math.min(1, Math.max(0, ab.posicao ?? 0.5));
         const pos = eixo === "z" ? r.x0 + t * c.L : r.z1 - t * c.P;
         const s = paredes.find((q) => (q.c === c || q.outro === c) && q.eixo === eixo && Math.abs(q.em - em) < 0.03 && pos > q.de - 0.01 && pos < q.ate + 0.01);
         if (!s || s.tipo === "cerca") continue;
+        if (fase === "janela" && s.tipo === "interna") continue;
         const w = Math.min(+ab.larguraM || 1, s.ate - s.de - 0.05);
         if (w < 0.3) continue;
         const cc = Math.min(s.ate - w / 2 - 0.02, Math.max(s.de + w / 2 + 0.02, pos));

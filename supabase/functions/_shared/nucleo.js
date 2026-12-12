@@ -6,6 +6,7 @@
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
 //   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
 //   POST /plantaCasa   { imagem, existentes } → cômodos da planta baixa (retângulos em metros), portas, janelas e norte
+//   POST /vistoria     { imagens [{ imagem, rumo }], tipo, outros } → uma leitura por parede: medidas, aberturas, móveis e para onde cada porta leva
 //   POST /chat         { planta, mensagens, fotosPlanta? } → { texto } (conversa sobre uma planta, com fotos)
 // "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 12 no diagnóstico e 6 no ambiente.
 
@@ -54,6 +55,7 @@ const lista = { type: "array", items: str };
 const FORMAS = ["folhas-largas", "folhas-espada", "pendente", "roseta", "arbusto", "arvore", "capim", "cacto", "florifera", "palmeira", "samambaia"];
 const PAREDE = { type: "string", enum: ["fundo", "esquerda", "direita", "frente"] };
 const POSICAO = { type: "number", description: "0 a 1 ao longo da parede: no fundo e na frente, da esquerda para a direita; nas laterais, da frente (perto da câmera) para o fundo" };
+const POSICAO_FOTO = { type: "number", description: "0 a 1 ao longo da parede, da esquerda para a direita como aparece na foto" };
 
 const ESQUEMAS = {
   ficha: S({
@@ -113,9 +115,34 @@ const ESQUEMAS = {
       }) },
     }) },
   }),
+  vistoria: S({
+    resumo: str, interno: { type: "boolean" },
+    luz: { type: "string", enum: ["sombra", "meia-sombra", "luz indireta", "sol pleno"] },
+    larguraM: num, profundidadeM: num, peDireitoM: num,
+    paredes: { type: "array", items: S({
+      foto: { type: "number", description: "número da foto (1, 2, 3...) que mostra esta parede" },
+      larguraM: { type: "number", description: "comprimento da parede de canto a canto, em metros" },
+      aberturas: { type: "array", items: S({
+        tipo: { type: "string", enum: ["janela", "porta", "vidro", "passagem"], description: "vidro = porta de vidro de correr ou sacada; passagem = vão sem porta" },
+        posicao: { type: "number", description: "0 a 1: centro da abertura ao longo da parede, da esquerda para a direita como aparece na foto" },
+        larguraM: num, alturaM: num, peitorilM: { type: "number", description: "altura do chão até a base da janela; 0 para portas" },
+        levaPara: { type: "string", description: "id do cômodo para onde a porta ou passagem leva (da lista), \"externo\" se dá para fora, ou vazio para janela ou se não souber" },
+      }) },
+      objetos: { type: "array", items: S({ nome: str, posicao: POSICAO_FOTO, larguraM: num, profundidadeM: num, alturaM: num }) },
+    }) },
+  }),
 };
 
 const PROMPTS = {
+  vistoria: (b) =>
+    `Estas fotos foram tiradas do meio de um cômodo (${b.tipo || "cômodo"}), uma por parede, girando para a direita (sentido horário visto de cima). ` +
+    `Para cada foto descreva a parede que ela mostra: comprimento de canto a canto, janelas, portas, portas de vidro e vãos, com a posição ao longo da parede como aparece na foto, ` +
+    `e os móveis grandes encostados nela. Use referências de tamanho: porta comum 0,80 x 2,10 m, tomada a 0,30 m, bancada 0,90 m de altura, pé-direito perto de 2,60 m, ` +
+    `piso cerâmico 60 x 60 cm, tábuas e rodapés. Paredes opostas do mesmo cômodo devem ter o mesmo comprimento. Uma parede que aparece em duas fotos entra uma vez só. ` +
+    `Para cada porta ou passagem, diga para qual cômodo ela leva, escolhendo pelo que aparece através dela (ex.: azulejo = banheiro, cama = quarto, bancada e fogão = cozinha, céu ou guarda-corpo = varanda).` +
+    `\nCômodos da casa (use o id em levaPara): ${JSON.stringify((b.outros || []).slice(0, 20))}` +
+    `\nDireção da câmera em cada foto, pela bússola (graus a partir do norte; null = sem bússola): ${JSON.stringify((b.imagens || []).map((f, i) => ({ foto: i + 1, rumo: f.rumo ?? null })))}` +
+    `\nPortuguês do Brasil.`,
   plantaCasa: (b) =>
     `Esta imagem é a planta baixa de uma casa ou apartamento (desenho de arquiteto, folheto de lançamento ou rascunho à mão). ` +
     `Leia cada cômodo como um retângulo alinhado ao desenho, com coordenadas em metros: origem no canto superior esquerdo da planta, x para a direita, z para baixo. ` +
@@ -153,7 +180,7 @@ const PROMPTS = {
 };
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
-const MAX_IMAGENS = { diagnostico: 12, ambiente: 6, plantaCasa: 1 };
+const MAX_IMAGENS = { diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });

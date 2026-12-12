@@ -63,6 +63,8 @@ JD.ia = {
   analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
   // Planta baixa por foto: cômodos (retângulos em metros), portas e janelas por parede, seta do norte se houver
   lerPlantaCasa: (imagem, existentes) => JD.ia.chamar("plantaCasa", { imagem, existentes }),
+  // Vistoria: fotos das paredes de um cômodo (com o rumo da bússola) → medidas, aberturas, móveis e para onde as portas levam
+  vistoriar: (imagens, tipo, outros) => JD.ia.chamar("vistoria", { imagens, imagem: imagens[0]?.imagem, tipo, outros }),
 
   async ficha(nomeCientifico, nomePopular) {
     const id = nomeCientifico.toLowerCase();
@@ -110,6 +112,20 @@ JD.ia = {
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
           frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };
+      case "vistoria": { // cômodo plausível: janela na 1ª parede e uma porta para um cômodo que já existe
+        const n = (corpo.imagens || []).length || 4, outros = corpo.outros || [];
+        const tam = { sala: [4.2, 3.6], quarto: [3.2, 3], cozinha: [2.8, 2.6], banheiro: [2.2, 1.6], escritorio: [2.8, 2.6], varanda: [3.4, 1.5], quintal: [6, 4], outro: [1.2, 3.5] }[corpo.tipo] || [3.2, 3];
+        const varanda = outros.find((o) => o.tipo === "varanda"), sala = outros.find((o) => o.tipo === "sala"), destino = corpo.tipo === "varanda" ? sala : outros[0];
+        const paredes = Array.from({ length: n }, (_, i) => ({ foto: i + 1, larguraM: i % 2 ? tam[1] : tam[0], aberturas: [], objetos: [] }));
+        if (corpo.tipo === "sala" && varanda) paredes[0].aberturas.push({ tipo: "vidro", posicao: 0.5, larguraM: 2, alturaM: 2.1, peitorilM: 0, levaPara: varanda.id });
+        else if (corpo.tipo !== "varanda" && corpo.tipo !== "quintal") paredes[0].aberturas.push({ tipo: "janela", posicao: 0.5, larguraM: corpo.tipo === "banheiro" ? 0.6 : 1.2, alturaM: 1.2, peitorilM: corpo.tipo === "banheiro" ? 1.5 : 1, levaPara: "" });
+        const iPorta = Math.min(n - 1, 2);
+        if (destino && iPorta > 0) paredes[iPorta].aberturas.push({ tipo: corpo.tipo === "varanda" ? "vidro" : "porta", posicao: 0.3, larguraM: corpo.tipo === "varanda" ? 2 : 0.8, alturaM: 2.1, peitorilM: 0, levaPara: destino.id });
+        if (corpo.tipo === "sala" && n > 1) paredes[1].objetos.push({ nome: "sofá", posicao: 0.5, larguraM: 2, profundidadeM: 0.9, alturaM: 0.85 });
+        if (corpo.tipo === "quarto" && n > 1) paredes[1].objetos.push({ nome: "cama de casal", posicao: 0.5, larguraM: 1.4, profundidadeM: 1.95, alturaM: 0.55 });
+        return { demo: true, resumo: `Leitura de exemplo (modo demo) com ${n} parede(s).`, interno: !["varanda", "quintal"].includes(corpo.tipo), luz: "luz indireta",
+          larguraM: tam[0], profundidadeM: tam[1], peDireitoM: 2.6, paredes };
+      }
       case "plantaCasa": { // apartamento de 2 quartos plausível; nomes dos cômodos que a pessoa já tem, quando batem
         const nome = (tipo, padrao) => (corpo.existentes || []).find((e) => e.tipo === tipo)?.nome || padrao;
         return { demo: true, escalaConfiavel: true, norteGraus: -1, resumo: "Planta de exemplo (modo demo): ligue a IA para ler a sua.",
