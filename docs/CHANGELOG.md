@@ -1,5 +1,9 @@
 # Changelog
 
+## 12/12/2026
+- Cadastro de planta no iPhone: a tela não rola mais para os lados. Os campos "Última rega" e "Último adubo" (data do iPhone, que tem largura própria) passaram a caber na coluna, a grade de duas colunas usa `minmax(0,1fr)` e o formulário trava a rolagem horizontal. O fim do formulário respeita a barra do iPhone.
+- Botão Salvar da nova planta: o Safari do iPhone derruba a conexão do banco local quando o app vai para segundo plano (abrir a câmera basta), e a gravação falhava sem aviso. O `db.js` agora reabre a conexão e tenta de novo; o botão mostra "Salvando…", não grava duas vezes, e se der erro a mensagem aparece no próprio formulário. Data de cuidado no futuro é recusada (o iPhone ignora o limite do campo).
+
 ## 10/12/2026
 - Supabase não pausa mais por falta de uso (plano grátis pausa após 7 dias): novo workflow `.github/workflows/manter-supabase.yml` roda segunda e quinta (~06h de Brasília) e também à mão. Faz uma consulta leve no banco pela Management API, chama a função `ia` e, se o projeto já estiver pausado, pede a restauração. Reativa o próprio agendamento para o GitHub não desligá-lo após 60 dias sem commits. Usa o secret `SUPABASE_ACCESS_TOKEN` e a variável `SUPABASE_PROJECT_REF` que já existem.
 
