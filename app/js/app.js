@@ -9,6 +9,7 @@ JD.app = {
     this.perfil = await JD.db.ler("perfil", { xp: 0, sequencia: 0, contagem: {} });
     document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => this.ir(b.dataset.tela)));
     document.getElementById("btn-ajustes").addEventListener("click", () => this.modalAjustes());
+    this.ligarArrasto();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
     await this.recarregar();
     this.ir("hoje");
@@ -149,8 +150,67 @@ JD.app = {
     `);
   },
 
-  modal(html) { this.$("#modal-corpo").innerHTML = html; const m = this.$("#modal"); if (!m.open) m.showModal(); },
+  modal(html) {
+    const corpo = this.$("#modal-corpo"); corpo.innerHTML = html; delete corpo.dataset.autosalva; this._modalSujo = false;
+    const m = this.$("#modal"); m.style.transition = ""; m.style.transform = "";
+    if (!m.open) m.showModal();
+  },
   fechar() { this.$("#modal").close(); },
+
+  // Gesto de folha do iPhone: puxar a janela para baixo fecha. Vale pela alça a qualquer momento
+  // ou pelo conteúdo quando a rolagem interna está no topo. A janela acompanha o dedo e volta se o
+  // puxão for curto. Se algo foi digitado ou escolhido na janela, pergunta antes de descartar.
+  ligarArrasto() {
+    const m = this.$("#modal"), corpo = this.$("#modal-corpo");
+    const IGNORAR = "canvas, svg, textarea, select, input[type=range], [data-sem-arrasto]";
+    corpo.addEventListener("input", () => { if (!corpo.dataset.autosalva) this._modalSujo = true; });
+    m.addEventListener("close", () => { m.style.transition = ""; m.style.transform = ""; });
+    let g = null; // gesto em andamento
+    const mover = (dy) => { m.style.transform = dy > 0 ? `translateY(${dy}px)` : ""; };
+    const voltar = () => { m.style.transition = "transform .22s ease-out"; mover(0); };
+    m.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) { if (g?.ativo) voltar(); g = null; return; }
+      const alvo = e.target, pelaAlca = !!alvo.closest(".alca");
+      if (!pelaAlca && alvo.closest(IGNORAR)) { g = null; return; }
+      const t = e.touches[0];
+      g = { x0: t.clientX, y0: t.clientY, t0: e.timeStamp, pelaAlca, ativo: false, desistiu: false, dy: 0, ultY: t.clientY, ultT: e.timeStamp, v: 0 };
+    }, { passive: true });
+    m.addEventListener("touchmove", (e) => {
+      if (!g || g.desistiu) return;
+      if (e.touches.length !== 1) { g.desistiu = true; if (g.ativo) voltar(); return; }
+      const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+      if (!g.ativo) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        // Só vira arrasto se for para baixo, mais vertical que horizontal, com a rolagem no topo
+        // (ou pela alça) e antes de o navegador começar a rolar por conta própria.
+        if (dy <= 0 || Math.abs(dx) > Math.abs(dy) || !e.cancelable || (!g.pelaAlca && corpo.scrollTop > 0)) { g.desistiu = true; return; }
+        g.ativo = true; g.base = dy; m.style.transition = "none";
+      }
+      e.preventDefault();
+      const dt = e.timeStamp - g.ultT;
+      if (dt > 0) g.v = 0.6 * ((t.clientY - g.ultY) / dt) + 0.4 * g.v; // px/ms, suavizada
+      g.ultY = t.clientY; g.ultT = e.timeStamp;
+      g.dy = Math.max(0, dy - g.base);
+      mover(g.dy);
+    }, { passive: false });
+    const soltar = () => {
+      const ge = g; g = null;
+      if (!ge?.ativo) return;
+      const altura = m.getBoundingClientRect().height;
+      const fecha = ge.dy > Math.min(140, altura * 0.3) || (ge.dy > 40 && ge.v > 0.5);
+      if (!fecha) return voltar();
+      if (this._modalSujo) {
+        voltar();
+        setTimeout(() => { if (m.open && confirm("Fechar e descartar o que foi preenchido nesta janela?")) m.close(); }, 240);
+        return;
+      }
+      m.style.transition = "transform .2s ease-in";
+      mover(window.innerHeight);
+      setTimeout(() => { if (m.open) m.close(); }, 200);
+    };
+    m.addEventListener("touchend", soltar);
+    m.addEventListener("touchcancel", () => { const ge = g; g = null; if (ge?.ativo) voltar(); });
+  },
 
   campoFoto(id, texto) {
     return `<div class="foto-alvo" id="${id}-alvo"><span>${texto}</span>
@@ -563,6 +623,7 @@ JD.app = {
 
       <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
+    this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
     this.$("#pl-amb").onchange = async (ev) => {
       p.ambienteId = ev.target.value || null; delete p.pos;
       await JD.db.salvar("plantas", this.limpa(p));

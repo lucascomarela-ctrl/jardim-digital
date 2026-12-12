@@ -41,6 +41,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
 | Chat com a IA por planta (dúvidas, fotos, contexto da planta, conversa sincronizada) | ✅ (precisa da publicação nova do servidor) |
+| Janelas fecham arrastando para baixo (alça no topo, pergunta antes de descartar dados) | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
