@@ -21,6 +21,7 @@
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
 - [x] Cadastro pré-preenchido pelas outras plantas e pelas fotos (vaso, luz, distância, cômodo) (12/12/2026).
 - [x] Catálogo de ~300 espécies com busca tolerante, identificação com candidatos (Pl@ntNet + IA quando há dúvida) e edição dos dados da planta (12/12/2026).
+- [x] Apelido acompanha a espécie escolhida no cadastro, no Editar e no chat (12/12/2026).
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.
