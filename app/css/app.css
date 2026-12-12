@@ -186,3 +186,14 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .ec-chips .tag{min-height:36px;padding:0 12px;font-size:14px;cursor:pointer;background:var(--card2);color:var(--tx)}
 .ec-chip.on{border-color:var(--acc);color:var(--acc-tx)}
 .ec-form{background:var(--card2);border-radius:12px;padding:8px 10px;margin-top:8px}
+
+/* Diagnóstico: fotos já salvas entram marcadas; toque tira ou põe de volta */
+.dg-salvas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.dg-salva{position:relative;padding:0;border:2px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--card2);aspect-ratio:1;min-height:44px;opacity:.4;filter:grayscale(.7)}
+.dg-salva.on{border-color:var(--acc);opacity:1;filter:none}
+.dg-salva.on.limite{border-color:var(--line2);opacity:.6}
+.dg-salva img{width:100%;height:100%;object-fit:cover;display:block}
+.dg-salva span{position:absolute;left:0;right:0;bottom:0;font-size:10.5px;color:#fff;background:rgba(0,0,0,.55);padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg-salva i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font:700 13px/22px system-ui;font-style:normal;text-align:center}
+.dg-salva.on i{background:var(--acc);color:#0B2313}
+#dg-novas{margin-top:12px}

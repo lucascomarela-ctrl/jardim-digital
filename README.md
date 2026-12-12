@@ -39,6 +39,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Casa montada pelas fotos: uma foto por parede de cada cômodo; a IA mede, acha janelas e portas e liga os cômodos pelas portas; bússola orienta as paredes | ✅ (leitura real depende do deploy da função) |
 | Planta da casa precisa: foto da planta baixa lida pela IA, editor 2D (medidas, portas e janelas por parede) e norte pela bússola | ✅ (leitura pela IA depende do deploy da função) |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
+| Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
 | Chat com a IA por planta (dúvidas, fotos, contexto da planta, conversa sincronizada) | ✅ (precisa da publicação nova do servidor) |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |

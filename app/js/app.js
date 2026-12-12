@@ -612,29 +612,64 @@ JD.app = {
   },
 
   modalDiagnostico(id) {
-    const p = this.dados.plantas.find((x) => x.id === id);
-    const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
-    const guardadas = this.fotosDe(p);
+    const p = this.dados.plantas.find((x) => x.id === id), u = JD.util, MAX = this.MAX_FOTOS_REANALISE;
+    const guardadas = this.fotosDe(p).slice(-MAX).reverse(); // mais recentes primeiro
+    const rot = Object.fromEntries(this.TIPOS_FOTO_PLANTA.map(([t, r]) => [t, r]));
+    const fora = new Set(); // fotos salvas que a pessoa desmarcou
     this.modal(`
       <h2>🩺 Diagnóstico</h2>
-      <p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz. ${guardadas.length ? `As fotos já salvas também entram (até 5 no total).` : ""}</p>
-      ${this.slotsFotos("dg", this.TIPOS_FOTO_PLANTA)}
+      ${guardadas.length ? `<p class="sub">A IA usa as fotos que você já enviou. Toque numa foto para tirar ou pôr de volta. Fotos novas são opcionais e se somam a estas (até ${MAX} no total).</p>
+        <h3 style="margin-top:12px">📸 Fotos já salvas</h3>
+        <div class="dg-salvas">${guardadas.map((f) => `<button type="button" class="dg-salva on" data-id="${f.id}" aria-pressed="true">
+          <img src="${f.img}" alt=""><span>${rot[f.tipo] || "📷"}</span><i aria-hidden="true">✓</i></button>`).join("")}</div>`
+        : `<p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz.</p>`}
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button>
-        <button class="btn" id="dg-ok" ${guardadas.length ? "" : "disabled"}>🔎 Analisar</button></div>
+        <button class="btn" id="dg-ok" disabled>🔎 Analisar</button></div>
       <div id="dg-res"></div>
+      <details id="dg-novas" ${guardadas.length ? "" : "open"}><summary><b>➕ ${guardadas.length ? "Acrescentar fotos novas (opcional)" : "Tirar as fotos"}</b></summary>
+        ${this.slotsFotos("dg", this.TIPOS_FOTO_PLANTA)}
+      </details>
     `);
-    const coleta = this.ligarSlots("dg", this.TIPOS_FOTO_PLANTA, () => (this.$("#dg-ok").disabled = false));
-    this.$("#dg-ok").onclick = async () => {
-      const res = this.$("#dg-res"), botao = this.$("#dg-ok");
-      const novas = this.novasFotos(coleta), fotosIA = this.fotosParaIA(guardadas, novas);
-      if (!fotosIA.length) return;
-      botao.disabled = true; res.innerHTML = `<p class="sub">🔎 Analisando ${fotosIA.length} foto(s)…</p>`;
+    const botao = this.$("#dg-ok");
+    let coleta = {};
+    // Novas primeiro; depois as salvas marcadas, das mais recentes para as mais antigas, até o limite
+    const escolha = () => {
+      const novas = this.novasFotos(coleta).slice(0, MAX);
+      const salvas = guardadas.filter((f) => !fora.has(f.id)).slice(0, MAX - novas.length);
+      return { novas, salvas };
+    };
+    const atualizar = () => {
+      const { novas, salvas } = escolha(), n = novas.length + salvas.length;
+      botao.disabled = !n;
+      botao.textContent = !n ? "🔎 Analisar" : novas.length && salvas.length ? `🔎 Analisar ${n} fotos (${salvas.length} salvas + ${novas.length} novas)`
+        : novas.length ? `🔎 Analisar ${n} foto(s) nova(s)` : `🔎 Analisar com ${n} foto(s) salva(s)`;
+      // Marca como "fica de fora pelo limite" as salvas marcadas que não couberam
+      const usadas = new Set(salvas.map((f) => f.id));
+      this.$("#modal-corpo").querySelectorAll(".dg-salva").forEach((b) => b.classList.toggle("limite", !fora.has(b.dataset.id) && !usadas.has(b.dataset.id)));
+    };
+    this.$("#modal-corpo").querySelectorAll(".dg-salva").forEach((b) => (b.onclick = () => {
+      const k = b.dataset.id, sai = !fora.has(k);
+      sai ? fora.add(k) : fora.delete(k);
+      b.classList.toggle("on", !sai); b.setAttribute("aria-pressed", String(!sai));
+      atualizar();
+    }));
+    coleta = this.ligarSlots("dg", this.TIPOS_FOTO_PLANTA, atualizar);
+    atualizar();
+
+    botao.onclick = async () => {
+      const res = this.$("#dg-res"), { novas, salvas } = escolha();
+      if (!novas.length && !salvas.length) return;
+      botao.disabled = true; res.innerHTML = `<p class="sub">🔎 Preparando ${novas.length + salvas.length} foto(s)…</p>`;
       try {
-        const geo = [...novas, ...[...guardadas].reverse()].find((f) => f.geo?.rumo != null)?.geo || null;
+        // Salvas vão reduzidas para 800 px (custo); as novas já chegam com 1024 px
+        const fotosIA = novas.map((f) => ({ id: f.id, imagem: f.img, tipo: f.tipo }));
+        for (const f of salvas) fotosIA.push({ id: f.id, imagem: await JD.ia.reduzirDataUrl(f.img, 800), tipo: f.tipo });
+        res.innerHTML = `<p class="sub">🔎 A IA está olhando ${fotosIA.length} foto(s)${p.diagnostico ? " e comparando com o diagnóstico anterior" : ""}…</p>`;
+        const geo = [...novas, ...salvas].find((f) => f.geo?.rumo != null)?.geo || null;
         const d = await this.rodarDiagnostico(p, fotosIA, novas, geo);
         res.innerHTML = this.htmlDiagnostico(d, geo);
         res.scrollIntoView({ behavior: "smooth" });
-      } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; botao.disabled = false; }
+      } catch (e) { res.innerHTML = `<p class="sub">Falha: ${u.esc(e.message)}</p>`; botao.disabled = false; }
     };
   },
 

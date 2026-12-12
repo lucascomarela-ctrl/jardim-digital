@@ -1,6 +1,7 @@
 # Changelog
 
 ## 12/12/2026
+- Diagnóstico com as fotos já enviadas: a tela "Diagnóstico" mostra no topo as fotos salvas da planta (até 12), todas marcadas; um toque tira ou põe de volta. O botão Analisar já funciona só com elas ("Analisar com N foto(s) salva(s)"), sem precisar fotografar de novo. Fotos novas ficam em "Acrescentar fotos novas (opcional)" e se somam às salvas, até 12 no total (antes eram 5). As salvas vão reduzidas para 800 px.
 - Publicação do servidor no Supabase: o token de acesso usado pelo GitHub Actions tinha expirado ("Invalid access token"); foi trocado por um novo, restrito ao projeto jardim-digital e sem validade. O download da CLI do Supabase no workflow `Publicar` agora usa o token do próprio GitHub, para não esbarrar no limite de consultas ("rate limit exceeded").
 - A casa agora se monta pelas fotos, sem desenhar planta: "📸 Montar pelas fotos" no Jardim 3D. Em cada cômodo a pessoa fica no meio e fotografa as paredes girando para a direita (2 a 4 fotos). A bússola de cada foto diz para onde a parede está virada; a IA (rota nova `vistoria`) mede cada parede, acha janelas, portas, portas de vidro e móveis e diz para qual cômodo cada porta leva. Os cômodos são encaixados pelas portas, com as duas portas alinhadas quando os dois lados foram fotografados, e o norte da casa sai da bússola. Modo demo com uma leitura de exemplo. O editor da planta virou "📐 Ajuste fino", opcional.
 - Portas marcadas têm prioridade sobre janelas na mesma parede, e janela que cairia numa divisória entre dois cômodos internos é ignorada.
