@@ -23,7 +23,7 @@
 - [x] Cadastro curto: local e vaso recolhidos com resumo, Salvar espera a identificação (12/12/2026).
 - [x] Quatro abas (Hoje, Plantas, Casa, Perfil), clima pelo Hoje e leitura do adubo no cartão Adubar (12/12/2026).
 - [x] Foto rápida no Hoje: reconhece qual planta é, guarda a foto e atualiza o diagnóstico (12/12/2026).
-- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: notificação diária.
+- [x] Aviso diário às 8h com as tarefas do dia (Web Push pela função `ia`, agendado pelo GitHub Actions) (12/12/2026). Fecha as melhorias da análise de usabilidade.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
@@ -33,7 +33,6 @@
 - [x] Conversar com a IA a partir do diagnóstico e chat redesenhado, sempre continuando a conversa anterior (12/12/2026).
 - [x] Ficha da planta abre na hora (ficha técnica carrega depois e é buscada em segundo plano) e miniaturas nas listas e galerias (12/12/2026).
 - [x] Linha do tempo de fotos por planta, com curva de saúde e lembrete de foto nova a cada 30 dias (12/12/2026). Falta guardar mais de 12 fotos e a IA comparar antes e depois.
-- [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.
 
 ## v0.3 — jardim 3D mais real

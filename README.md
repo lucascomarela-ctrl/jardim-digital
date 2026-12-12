@@ -38,6 +38,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Miniaturas 3D por espécie (costela-de-adão recortada, espada listrada, jiboia pendente, orquídea com haste…) e vaso pelo material e diâmetro | ✅ |
 | Casa montada pelas fotos: uma foto por parede de cada cômodo; a IA mede, acha janelas e portas e liga os cômodos pelas portas; bússola orienta as paredes | ✅ (leitura real depende do deploy da função) |
 | Planta da casa precisa: foto da planta baixa lida pela IA, editor 2D (medidas, portas e janelas por parede) e norte pela bússola | ✅ (leitura pela IA depende do deploy da função) |
+| Aviso diário às 8h no celular com as regas, os adubos e as tarefas do diagnóstico (no iPhone, com o app na tela de início) | ✅ |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
 | Diagnóstico organizado: veredito, problemas ligando sinal, causa e ação com prazo, dados medidos, o que está bem e riscos | ✅ |
