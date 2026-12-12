@@ -23,6 +23,17 @@ JD.util = {
     t.textContent = msg; t.classList.add("on");
     clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 2600);
   },
+  // 1.2 → "1,2 m"; 0.4 → "40 cm"
+  metros: (m) => (m < 1 ? Math.round(m * 100) + " cm" : (Math.round(m * 10) / 10).toString().replace(".", ",") + " m"),
+  // Lê "1,5", "1.5", "80 cm", "1,2 m" → metros (null se vazio ou inválido)
+  lerMetros(txt) {
+    const s = String(txt ?? "").trim().toLowerCase().replace(",", ".");
+    if (!s) return null;
+    const n = parseFloat(s);
+    if (!isFinite(n) || n < 0) return null;
+    const m = /cm/.test(s) || (!/m/.test(s) && n > 20) ? n / 100 : n; // "80" sem unidade = 80 cm
+    return Math.min(50, Math.round(m * 100) / 100);
+  },
   // Hemisfério sul: primavera/verão = set–mar
   estacaoDeCrescimento(lat = -23) {
     const m = new Date().getMonth() + 1;

@@ -91,7 +91,10 @@ JD.ia = {
       case "diagnostico":
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
           sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
-          localAdequado: true, localComentario: "Luz indireta adequada para a espécie.", urgencia: "baixa" };
+          localAdequado: true, urgencia: "baixa",
+          localComentario: corpo.ambiente?.posicaoDaPlanta
+            ? `A ${JD.util.metros(corpo.ambiente.posicaoDaPlanta.distanciaM)} da fonte de luz chega cerca de ${corpo.ambiente.posicaoDaPlanta.luzRelativaPct}% da luz que há junto à fonte (${corpo.ambiente.posicaoDaPlanta.nivelEstimadoNaPlanta}).`
+            : "Luz indireta adequada para a espécie." };
       case "chat": {
         const ultima = (corpo.mensagens || []).slice(-1)[0] || {}, nFotos = (ultima.imagens || []).length;
         const nome = corpo.planta?.apelido || "sua planta", pergunta = String(ultima.texto || "").toLowerCase();

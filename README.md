@@ -33,6 +33,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Login (e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos | ✅ (Supabase Auth + Storage) |
 | Supabase não pausa por falta de uso (consulta automática 2x por semana pelo GitHub Actions) | ✅ |
 | Cadastro de planta sem rolagem lateral no iPhone e Salvar com aviso de erro e nova tentativa | ✅ |
+| Distância da planta até a janela ou fonte de luz: estima a luz e o sol direto que chegam nela e entra na rega, nos alertas e no diagnóstico | ✅ |
 | Jardim 3D como planta da casa: cômodos encostados com paredes, portas e janelas, pisos por tipo de cômodo, móveis e sol pela hora | ✅ |
 | Miniaturas 3D por espécie (costela-de-adão recortada, espada listrada, jiboia pendente, orquídea com haste…) e vaso pelo material e diâmetro | ✅ |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |

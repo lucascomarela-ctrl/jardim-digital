@@ -22,12 +22,13 @@ JD.rega = {
     if (v.diametroCm && v.diametroCm < 15) { f *= 0.8; motivos.push("vaso pequeno"); }
     if (v.diametroCm && v.diametroCm > 40) { f *= 1.15; }
 
-    // Ambiente
-    if (ambiente) {
-      if (ambiente.interno) f *= 1.15;
-      if (ambiente.luz === "sol pleno") { f *= 0.85; if (especie.luz !== "sol pleno") motivos.push("sol direto"); }
-      if (ambiente.luz === "sombra") f *= 1.2;
-    }
+    // Ambiente e luz que chega à planta (distância até a janela, se informada; senão a luz do ambiente)
+    const naPlanta = JD.sol.naPlanta(planta, ambiente, JD.app?.perfil?.local);
+    const luzLocal = naPlanta ? naPlanta.nivel : ambiente?.luz;
+    if (ambiente?.interno) f *= 1.15;
+    if (luzLocal === "sol pleno") { f *= 0.85; if (especie.luz !== "sol pleno") motivos.push("sol direto"); }
+    if (luzLocal === "sombra") f *= 1.2;
+    if (naPlanta && luzLocal !== ambiente?.luz) motivos.push(`a ${JD.util.metros(naPlanta.distanciaM)} ${naPlanta.fonte.de}`);
 
     const intervalo = Math.max(1, Math.round(especie.rega * f));
     // Sem rega registrada: fica pendente (para hoje), nada é dado como feito na data do cadastro
@@ -54,9 +55,11 @@ JD.rega = {
     const alertas = [];
     if (v.drenagem === false) alertas.push("vaso sem furo: risco de encharcar");
     if (clima.tMin < (especie.tMin ?? 10) && (externo || ambiente?.luz === "sol pleno")) alertas.push(`frio abaixo de ${especie.tMin}°C previsto`);
-    if (ambiente && this.luzRuim(especie.luz, ambiente.luz)) alertas.push(`luz do local (${ambiente.luz}) diferente do ideal (${especie.luz})`);
+    if (luzLocal && this.luzRuim(especie.luz, luzLocal)) alertas.push(naPlanta
+      ? `luz onde ela está (${luzLocal}, a ${JD.util.metros(naPlanta.distanciaM)} ${naPlanta.fonte.de}) diferente do ideal (${especie.luz})`
+      : `luz do local (${luzLocal}) diferente do ideal (${especie.luz})`);
 
-    return { intervalo, ultimaRega, regaPendente, proxima, adiadaPorChuva, motivos, intAdubo, ultimoAdubo, aduboPendente, proximoAdubo, ultimaPoda, crescendo, alertas };
+    return { luz: naPlanta, intervalo, ultimaRega, regaPendente, proxima, adiadaPorChuva, motivos, intAdubo, ultimoAdubo, aduboPendente, proximoAdubo, ultimaPoda, crescendo, alertas };
   },
 
   ultimo(eventos, plantaId, tipo) {
