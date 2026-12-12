@@ -53,6 +53,7 @@ JD.ia = {
   },
 
   // Uma foto ou uma lista (até 5 da mesma planta: inteira e folhas). "imagem" vai junto para servidores antigos.
+  // Devolve { candidatos: [{ nomeCientifico, nomesPopulares, confianca, fonte: plantnet | ia | ambos }], revisadoPorIA? }
   identificar: (imgs) => { const l = [].concat(imgs).slice(0, 5); return JD.ia.chamar("identificar", { imagem: l[0], imagens: l }); },
   // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
   // fotos = [{ imagem, tipo }] (até 12). "anterior" = último diagnóstico, para a IA comparar a evolução.
@@ -81,11 +82,14 @@ JD.ia = {
     await new Promise((r) => setTimeout(r, 700));
     const sorteio = JD.especies[Math.floor(Math.random() * JD.especies.length)];
     switch (rota) {
-      case "identificar":
-        return { demo: true, candidatos: [sorteio, JD.especies[(JD.especies.indexOf(sorteio) + 3) % JD.especies.length]].map((e, i) => ({
-          nomeCientifico: e.cient, nomesPopulares: [e.nome], confianca: i ? 18 : 74 })) };
-      case "ficha": {
-        const e = JD.especies.find((x) => x.cient === corpo.nomeCientifico) || sorteio;
+      case "identificar": { // dúvida de propósito: mostra os palpites para tocar
+        const i = JD.especies.indexOf(sorteio), outros = [JD.especies[(i + 7) % JD.especies.length], JD.especies[(i + 23) % JD.especies.length]];
+        return { demo: true, revisadoPorIA: true, candidatos: [sorteio, ...outros].map((e, k) => ({
+          nomeCientifico: e.cient, nomesPopulares: [e.nome], confianca: [46, 27, 12][k], fonte: k ? "plantnet" : "ambos" })) };
+      }
+      case "ficha": { // espécie fora do catálogo: devolve o próprio nome pedido com cuidados genéricos
+        const e = JD.busca.porCientifico(corpo.nomeCientifico) || { nome: corpo.nomePopular || corpo.nomeCientifico, cient: corpo.nomeCientifico,
+          luz: "luz indireta", rega: 7, adubo: 30, umidade: "média", tMin: 12, toxica: false, forma: JD.adivinharForma(corpo.nomeCientifico) };
         return { demo: true, nomePopular: e.nome, nomeCientifico: e.cient, familia: "—", luz: e.luz, regaIntervaloDias: e.rega,
           regaComo: "Regar quando os 2–3 cm de cima do substrato estiverem secos, até escorrer pelo furo.", umidadeAr: e.umidade,
           temperaturaMinC: e.tMin, temperaturaMaxC: 32, aduboIntervaloDias: e.adubo, aduboTipo: "NPK 10-10-10 diluído ou húmus de minhoca",
