@@ -9,6 +9,8 @@
 - [x] Correção do cadastro de planta no iPhone: sem rolagem lateral e Salvar resistente à queda do banco local (12/12/2026).
 - [x] Várias fotos de folhas de perto (até 6 por vez) no cadastro, nas fotos da planta e no diagnóstico (12/12/2026).
 - [x] Distância da planta até a janela, porta, varanda ou lâmpada: luz relativa, nível estimado e horas de sol direto que alcançam a planta; usada na rega, nos alertas, na ficha e no diagnóstico (12/12/2026).
+- [x] Reanalisar com IA usando todas as fotos da planta (até 12), com histórico dos diagnósticos anteriores (12/12/2026).
+- [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.

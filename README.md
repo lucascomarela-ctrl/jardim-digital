@@ -36,6 +36,8 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Distância da planta até a janela ou fonte de luz: estima a luz e o sol direto que chegam nela e entra na rega, nos alertas e no diagnóstico | ✅ |
 | Jardim 3D como planta da casa: cômodos encostados com paredes, portas e janelas, pisos por tipo de cômodo, móveis e sol pela hora | ✅ |
 | Miniaturas 3D por espécie (costela-de-adão recortada, espada listrada, jiboia pendente, orquídea com haste…) e vaso pelo material e diâmetro | ✅ |
+| Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
+| Chat com a IA por planta (dúvidas, fotos, contexto da planta, conversa sincronizada) | ✅ (precisa da publicação nova do servidor) |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 

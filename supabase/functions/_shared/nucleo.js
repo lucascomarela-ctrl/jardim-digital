@@ -2,10 +2,11 @@
 // Guarda as chaves e expõe 5 rotas JSON para o app:
 //   POST /identificar  { imagem }                       → espécie (Pl@ntNet, grátis)
 //   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
-//   POST /diagnostico  { imagens | imagem, planta, ambiente } → saúde + local adequado (várias fotos)
+//   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior? } → saúde + local adequado (até 12 fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
 //   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
-// "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 6.
+//   POST /chat         { planta, mensagens, fotosPlanta? } → { texto } (conversa sobre uma planta, com fotos)
+// "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 12 no diagnóstico e 6 no ambiente.
 
 // O SDK da Anthropic é injetado por quem usa o núcleo (npm: no Supabase, pacote na Cloudflare).
 let Anthropic;
@@ -104,6 +105,7 @@ const PROMPTS = {
     `Você é agrônomo. Avalie a saúde desta planta pelas fotos (podem ser várias: planta inteira, folhas de perto, local e iluminação). ` +
     `Use os detalhes das folhas para sinais de praga, doença ou falta de nutriente, e as fotos do local para julgar luz e exposição.\n` +
     `Planta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
+    (b.anterior ? `Diagnóstico anterior desta mesma planta (compare e diga no resumo se melhorou, piorou ou ficou igual): ${JSON.stringify(b.anterior).slice(0, 1500)}\n` : "") +
     `Diga se o local é adequado para a espécie (luz, vento, sol direto). Ações práticas e curtas, em português do Brasil.`,
   adubo: () =>
     `Leia o rótulo/embalagem deste fertilizante. Extraia nome, marca, NPK (formato N-P-K), tipo, dose e frequência recomendadas. ` +
@@ -121,12 +123,13 @@ const PROMPTS = {
 };
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
+const MAX_IMAGENS = { diagnostico: 12, ambiente: 6 };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const conteudo = [];
   const imagens = Array.isArray(corpo.imagens) && corpo.imagens.length
-    ? corpo.imagens.slice(0, 6)
+    ? corpo.imagens.slice(0, MAX_IMAGENS[tipo] || 6)
     : corpo.imagem ? [{ imagem: corpo.imagem }] : [];
   imagens.forEach((f, i) => {
     const { mediaType, base64 } = separarDataUrl(f.imagem);
@@ -145,7 +148,63 @@ async function perguntarClaude(env, tipo, corpo) {
   if (resp.stop_reason === "refusal") throw new Error("a IA recusou a análise desta imagem");
   if (resp.stop_reason === "max_tokens") throw new Error("resposta da IA cortada (max_tokens)");
   const texto = resp.content.find((b) => b.type === "text")?.text;
-  return { ...JSON.parse(texto), _uso: resp.usage };
+  return { ...JSON.parse(texto), _uso: resp.usage, _fotos: imagens.length };
+}
+
+// ---------- Chat por planta ----------
+// Custo sob controle: só as últimas mensagens vão de novo, só a última mensagem leva as próprias fotos (até 4)
+// e a galeria entra com no máximo 3 fotos pequenas (o app já manda reduzidas). Resposta curta.
+const CHAT = { mensagens: 16, fotosMensagem: 4, fotosPlanta: 3, texto: 2000, contexto: 6000, maxTokens: 1200 };
+
+function blocoImagem(dataUrl) {
+  const { mediaType, base64 } = separarDataUrl(dataUrl);
+  return { type: "image", source: { type: "base64", media_type: mediaType, data: base64 } };
+}
+
+async function conversarClaude(env, corpo) {
+  const hist = (Array.isArray(corpo.mensagens) ? corpo.mensagens : []).slice(-CHAT.mensagens);
+  const msgs = [];
+  hist.forEach((m, i) => {
+    const role = m.papel === "ia" ? "assistant" : "user";
+    const fotos = role === "user" && Array.isArray(m.imagens) ? m.imagens : [];
+    const content = [];
+    if (i === hist.length - 1) fotos.slice(0, CHAT.fotosMensagem).forEach((img) => content.push(blocoImagem(img)));
+    else if (fotos.length) content.push({ type: "text", text: `[nesta mensagem a pessoa mandou ${fotos.length} foto(s), já comentadas]` });
+    const texto = String(m.texto || "").slice(0, CHAT.texto).trim();
+    content.push({ type: "text", text: texto || (role === "user" ? "(foto sem texto: comente o que vê)" : "...") });
+    const anterior = msgs[msgs.length - 1];
+    if (anterior && anterior.role === role) anterior.content.push(...content);
+    else msgs.push({ role, content });
+  });
+  while (msgs.length && msgs[0].role !== "user") msgs.shift();
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") throw new Error("mensagem vazia");
+
+  const ref = (Array.isArray(corpo.fotosPlanta) ? corpo.fotosPlanta : []).slice(0, CHAT.fotosPlanta);
+  if (ref.length) {
+    const blocos = [{ type: "text", text: "Fotos recentes da galeria desta planta (só referência):" }];
+    ref.forEach((f) => blocos.push(blocoImagem(f.imagem || f)));
+    msgs[0].content.unshift(...blocos);
+  }
+
+  const contexto = JSON.stringify(corpo.planta || {}).slice(0, CHAT.contexto);
+  const system =
+    `Você é agrônomo especialista em plantas de vaso e jardim no Brasil e conversa dentro do app Jardim Digital sobre UMA planta da pessoa. ` +
+    `Use o contexto abaixo (espécie, ambiente, vaso, cuidados registrados, diagnósticos anteriores) e as fotos para responder. ` +
+    `Responda em português do Brasil, direto e prático, em até 150 palavras salvo se pedirem detalhe. Pode usar listas com "- " e **negrito**, sem títulos. ` +
+    `Não use travessões. Se as fotos não bastarem para concluir, diga qual foto tirar (ex.: verso da folha de perto, substrato, raiz). ` +
+    `Se a dúvida não for sobre plantas ou jardinagem, traga a conversa de volta para a planta.\n\nContexto da planta: ${contexto}`;
+
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const resp = await client.messages.create({
+    model: MODELO,
+    max_tokens: CHAT.maxTokens,
+    output_config: { effort: "low" },
+    system,
+    messages: msgs,
+  });
+  if (resp.stop_reason === "refusal") throw new Error("a IA preferiu não responder a esta mensagem");
+  const texto = resp.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
+  return { texto: texto || "Não consegui responder agora. Tente de novo.", cortada: resp.stop_reason === "max_tokens", _uso: resp.usage };
 }
 
 async function identificarPlantNet(env, corpo) {
@@ -198,6 +257,7 @@ async function tratar(request, env) {
       const corpo = await request.json();
       if (Object.hasOwn(EXTRAS, rota)) return json(await EXTRAS[rota](corpo, request, env), 200, cors);
       if (rota === "identificar") return json(await identificarPlantNet(env, corpo), 200, cors);
+      if (rota === "chat") return json(await conversarClaude(env, corpo), 200, cors);
       if (rota in ESQUEMAS) return json(await perguntarClaude(env, rota, corpo), 200, cors);
       return json({ erro: "rota desconhecida" }, 404, cors);
     } catch (e) {
