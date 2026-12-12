@@ -17,8 +17,9 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
 - Fotos de planta, diagnóstico e ambiente gravam `fotoGeo`/`geo` (GPS, rumo da câmera no norte verdadeiro). A bússola do iPhone só liga
   com `DeviceOrientationEvent.requestPermission()` dentro de um toque: abrir telas com foto sempre a partir de um clique
   (`previewFoto` liga os sensores de forma síncrona). Detalhes em `docs/ARQUITETURA.md`. Coeficientes WMM2025 valem até 2029.
-- Planta e ambiente têm várias fotos (`fotos[]`, até 12; `foto` é só a capa). Diagnóstico manda até 5 para a IA, ambiente até 6.
+- Planta e ambiente têm várias fotos (`fotos[]`, até 12; `foto` é só a capa). Diagnóstico manda até 5 para a IA (a reanálise, até 12), ambiente até 6.
   Rega e adubo sem registro ficam pendentes: nunca contar cuidados a partir da data do cadastro.
+- Chat com a IA por planta: cada mensagem é um evento `tipo: "chat"` (papel eu/ia, texto, fotos, criadoEm). Filtrar `chat` em listas de histórico. Custo: só a última mensagem leva fotos (até 4, 800 px); limites em `CHAT` no `nucleo.js`.
 - A miniatura 3D vem de `especie.forma`; espécie nova na base local precisa de `forma` (e `corFlor` se florir).
 - Dados no servidor: todo registro gravado passa por `JD.db.salvar` (carimba `_t` e sincroniza). Nunca gravar direto no
   IndexedDB fora de `db.js`. Store nova que precise ir para o servidor: incluir em `SINC` (db.js) e em `STORES` (dados.js).

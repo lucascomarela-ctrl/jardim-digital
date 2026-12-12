@@ -1,6 +1,9 @@
 # Changelog
 
 ## 12/12/2026
+- Ficha da planta: botão **🔄 Reanalisar com IA**. Roda o diagnóstico de novo com todas as fotos da galeria (as 12 mais recentes, reduzidas para 800 px) e compara com o diagnóstico anterior. O anterior vai para o histórico (`diagnosticos`, até 10), que aparece recolhido no novo cartão "Último diagnóstico" da ficha. Quando há fotos que ainda não passaram pela IA, o botão fica verde e aparece um aviso.
+- Ficha da planta: **💬 Conversar com a IA**. Chat por planta: a pessoa manda texto e até 4 fotos por mensagem (câmera ou galeria) e a IA responde sabendo a espécie, o ambiente, o vaso, os cuidados registrados, a ficha, os diagnósticos e vendo 3 fotos recentes da galeria. A conversa fica nos eventos (`tipo: "chat"`), sincroniza com o servidor e some junto se a planta for removida. Opção de guardar as fotos do chat na galeria e de limpar a conversa. Modo demo responde com texto de exemplo.
+- Servidor: rota nova `/chat` e `/diagnostico` aceitando até 12 fotos e o campo `anterior`. Só entra no ar quando a publicação da função no Supabase voltar a funcionar; até lá a reanálise usa até 6 fotos e o chat avisa que o servidor ainda não tem a rota.
 - Cadastro de planta no iPhone: a tela não rola mais para os lados. Os campos "Última rega" e "Último adubo" (data do iPhone, que tem largura própria) passaram a caber na coluna, a grade de duas colunas usa `minmax(0,1fr)` e o formulário trava a rolagem horizontal. O fim do formulário respeita a barra do iPhone.
 - Botão Salvar da nova planta: o Safari do iPhone derruba a conexão do banco local quando o app vai para segundo plano (abrir a câmera basta), e a gravação falhava sem aviso. O `db.js` agora reabre a conexão e tenta de novo; o botão mostra "Salvando…", não grava duas vezes, e se der erro a mensagem aparece no próprio formulário. Data de cuidado no futuro é recusada (o iPhone ignora o limite do campo).
 
