@@ -18,10 +18,24 @@ JD.util = {
   },
   esc: (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
   corSaude: (v) => (v >= 75 ? "#7BD88F" : v >= 50 ? "#F2C14E" : v >= 30 ? "#FF8A65" : "#FF6B6B"),
-  toast(msg) {
+  // Aviso rápido no rodapé. Com acao = { texto, fn } mostra um botão (ex.: Desfazer) e fica mais tempo na tela.
+  // Usa o popover (camada de cima) para aparecer também por cima de uma janela aberta.
+  toast(msg, acao) {
     const t = document.getElementById("toast");
-    t.textContent = msg; t.classList.add("on");
-    clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove("on"), 2600);
+    // Janela modal aberta deixa o resto da página inerte: o aviso vai para dentro dela para o botão funcionar
+    const m = document.getElementById("modal"), pai = m?.open ? m : document.body;
+    if (t.parentElement !== pai) { try { t.hidePopover?.(); } catch {} pai.append(t); }
+    t.textContent = msg;
+    t.classList.toggle("com-acao", !!acao);
+    if (acao) {
+      const b = document.createElement("button");
+      b.type = "button"; b.textContent = acao.texto;
+      b.onclick = () => { t.classList.remove("on"); clearTimeout(t._t); acao.fn(); };
+      t.append(b);
+    }
+    try { if (t.showPopover) { if (t.matches(":popover-open")) t.hidePopover(); t.showPopover(); } } catch {}
+    t.classList.add("on");
+    clearTimeout(t._t); t._t = setTimeout(() => { t.classList.remove("on"); try { t.hidePopover?.(); } catch {} }, acao ? 7000 : 2600);
   },
   // 1.2 → "1,2 m"; 0.4 → "40 cm"
   metros: (m) => (m < 1 ? Math.round(m * 100) + " cm" : (Math.round(m * 10) / 10).toString().replace(".", ",") + " m"),
