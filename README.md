@@ -32,6 +32,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Sem zoom do iPhone ao tocar nos campos de texto | ✅ |
 | Login (e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos | ✅ (Supabase Auth + Storage) |
 | Supabase não pausa por falta de uso (consulta automática 2x por semana pelo GitHub Actions) | ✅ |
+| Cadastro de planta sem rolagem lateral no iPhone e Salvar com aviso de erro e nova tentativa | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 

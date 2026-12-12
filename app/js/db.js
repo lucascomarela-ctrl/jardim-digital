@@ -5,6 +5,8 @@ JD.db = (() => {
   const STORES = ["ambientes", "plantas", "eventos", "adubos", "cacheFichas", "kv"];
   let conexao;
 
+  // O Safari do iPhone derruba a conexão quando o app vai para segundo plano (abrir a câmera já basta).
+  // Por isso a conexão é descartada ao fechar e cada transação tenta reabrir uma vez antes de desistir.
   function abrir() {
     if (conexao) return conexao;
     conexao = new Promise((ok, erro) => {
@@ -13,20 +15,38 @@ JD.db = (() => {
         const db = req.result;
         for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: "id" });
       };
-      req.onsuccess = () => ok(req.result);
-      req.onerror = () => erro(req.error);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onclose = () => { conexao = null; };
+        db.onversionchange = () => { db.close(); conexao = null; };
+        ok(db);
+      };
+      req.onerror = () => { conexao = null; erro(req.error); };
+      req.onblocked = () => { conexao = null; erro(new Error("Banco local ocupado em outra aba. Feche as outras abas do app.")); };
     });
     return conexao;
   }
 
-  async function tx(store, modo, fn) {
-    const db = await abrir();
+  function tx1(db, store, modo, fn) {
     return new Promise((ok, erro) => {
-      const t = db.transaction(store, modo);
+      const t = db.transaction(store, modo); // lança InvalidStateError se a conexão caiu
       const r = fn(t.objectStore(store));
       t.oncomplete = () => ok(r && "result" in r ? r.result : undefined);
       t.onerror = () => erro(t.error);
+      t.onabort = () => erro(t.error || new Error("Gravação cancelada pelo navegador"));
     });
+  }
+
+  async function tx(store, modo, fn) {
+    try {
+      return await tx1(await abrir(), store, modo, fn);
+    } catch (e) {
+      if (e && e.name === "QuotaExceededError") throw new Error("Sem espaço no aparelho para guardar os dados.");
+      // Conexão perdida: reabre e tenta mais uma vez
+      try { (await conexao)?.close(); } catch {}
+      conexao = null;
+      return tx1(await abrir(), store, modo, fn);
+    }
   }
 
   // Registros que vão para o servidor (ver js/sync.js). No "kv" só o perfil.

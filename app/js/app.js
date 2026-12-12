@@ -324,6 +324,7 @@ JD.app = {
       <p class="sub" style="margin-top:10px">Já cuidou dela? Informe a data. Em branco, fica <b>pendente</b> até você registrar.</p>
       <div class="grade2"><label>Última rega<input id="np-rega" type="date" max="${JD.util.hoje()}"></label>
         <label>Último adubo<input id="np-adubo" type="date" max="${JD.util.hoje()}"></label></div>
+      <p class="erro-form" id="np-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
     const coleta = this.ligarSlots("np", extras);
@@ -342,23 +343,38 @@ JD.app = {
       } catch (e) { alvo.textContent = "Falha na identificação: " + e.message; }
     });
     this.$("#np-ok").onclick = async () => {
-      const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
-      const p = {
-        id: JD.util.id(), apelido: this.$("#np-nome").value || "Minha planta", especieId, ficha,
-        ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
-        vaso: { diametroCm: +this.$("#np-diam").value || 20, material: this.$("#np-mat").value, drenagem: this.$("#np-dren").checked },
-      };
-      const novas = this.novasFotos(coleta);
-      this.juntarFotos(p, novas, "inteira");
-      await JD.db.salvar("plantas", p);
-      for (const f of novas) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: f.tipo, geo: f.geo });
-      // Cuidados informados pela pessoa (sem XP: não foram feitos agora)
-      for (const [campo, tipo] of [["#np-rega", "rega"], ["#np-adubo", "adubo"]]) {
-        const data = this.$(campo).value;
-        if (data) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo, data, detalhe: "informado no cadastro" });
+      const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
+      if (btn.disabled) return;
+      erroEl.textContent = "";
+      // O iPhone ignora o "max" do campo de data: confere aqui
+      const datas = { rega: this.$("#np-rega").value, adubo: this.$("#np-adubo").value };
+      if (Object.values(datas).some((d) => d && d > JD.util.hoje())) { erroEl.textContent = "A data do último cuidado não pode ser no futuro."; return; }
+      btn.disabled = true; btn.textContent = "Salvando…";
+      try {
+        const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
+        const p = {
+          id: JD.util.id(), apelido: this.$("#np-nome").value.trim() || "Minha planta", especieId, ficha,
+          ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
+          vaso: { diametroCm: +this.$("#np-diam").value || 20, material: this.$("#np-mat").value, drenagem: this.$("#np-dren").checked },
+        };
+        const novas = this.novasFotos(coleta);
+        this.juntarFotos(p, novas, "inteira");
+        await JD.db.salvar("plantas", p);
+        for (const f of novas) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "foto", data: JD.util.hoje(), detalhe: f.tipo, geo: f.geo });
+        // Cuidados informados pela pessoa (sem XP: não foram feitos agora)
+        for (const [tipo, data] of Object.entries(datas))
+          if (data) await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo, data, detalhe: "informado no cadastro" });
+      } catch (e) {
+        console.error("Falha ao salvar planta", e);
+        erroEl.textContent = "Não consegui salvar: " + (e?.message || e) + ". Tente de novo.";
+        btn.disabled = false; btn.textContent = "Salvar";
+        return;
       }
-      await JD.game.ganhar("planta", this.perfil);
-      this.fechar(); await this.recarregar(); this.ir("plantas");
+      // A planta já está gravada: daqui em diante um erro não pode prender a pessoa no formulário
+      this.fechar();
+      try { await JD.game.ganhar("planta", this.perfil); } catch (e) { console.error(e); }
+      try { await this.recarregar(); } catch (e) { console.error(e); }
+      this.ir("plantas");
     };
   },
 
