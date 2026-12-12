@@ -265,3 +265,9 @@ label.sugerido{color:var(--acc-tx)}
 .diag-bons li::before{content:"✓ ";color:var(--acc)}
 .diag-risco{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
 .diag-risco:first-of-type{border-top:0}
+
+/* Chat: alterações feitas nos dados da planta */
+.ch-alt{margin-top:8px;padding:8px 10px;border:1px solid var(--line2);border-radius:12px;background:var(--bg);font-size:13.5px}
+.ch-alt ul{margin:4px 0 6px;padding-left:18px}
+.ch-alt.pendente{border-color:var(--adubo)}
+.ch-alt.desfeito{opacity:.7}
