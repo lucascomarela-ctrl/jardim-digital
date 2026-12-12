@@ -1,6 +1,6 @@
 // Jardim Digital — núcleo do servidor de IA (usado pelo Supabase e pela Cloudflare)
 // Guarda as chaves e expõe 5 rotas JSON para o app:
-//   POST /identificar  { imagem, imagens? }             → espécie (Pl@ntNet, grátis; até 5 fotos da mesma planta)
+//   POST /identificar  { imagem, imagens? }             → candidatos de espécie (Pl@ntNet grátis; com dúvida, a IA confere as fotos)
 //   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
 //   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior? } → saúde + local adequado (até 12 fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
@@ -273,18 +273,20 @@ async function conversarClaude(env, corpo) {
 }
 
 // Até 5 fotos da mesma planta (planta inteira e folhas de perto) numa só consulta: a Pl@ntNet cruza todas.
-async function identificarPlantNet(env, corpo) {
-  const lista = (Array.isArray(corpo.imagens) && corpo.imagens.length ? corpo.imagens : [corpo.imagem])
-    .map((x) => (typeof x === "string" ? x : x?.imagem)).filter(Boolean).slice(0, 5);
-  if (!lista.length) throw new Error("envie ao menos uma foto");
+// Quando ela fica em dúvida (melhor palpite abaixo de 60% ou nenhum), a IA olha as mesmas fotos com os palpites
+// da Pl@ntNet como pista e devolve até 4 candidatos em ordem. Plantas de coleção (filodendros, antúrios) são
+// onde a Pl@ntNet mais erra, e o custo da IA só entra nesses casos.
+const IDENT = { confiancaOk: 60, fotosIA: 4, candidatos: 5 };
+
+async function consultarPlantNet(env, lista, orgao) {
   const form = new FormData();
   lista.forEach((img, i) => {
     const { mediaType, base64 } = separarDataUrl(img);
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
     form.append("images", new Blob([bytes], { type: mediaType }), `planta${i + 1}.jpg`);
-    form.append("organs", corpo.orgao || "auto");
+    form.append("organs", orgao || "auto");
   });
-  const url = `https://my-api.plantnet.org/v2/identify/all?lang=pt&nb-results=3&api-key=${env.PLANTNET_API_KEY}`;
+  const url = `https://my-api.plantnet.org/v2/identify/all?lang=pt&nb-results=${IDENT.candidatos}&api-key=${env.PLANTNET_API_KEY}`;
   const r = await fetch(url, { method: "POST", body: form });
   if (r.status === 404) return { candidatos: [] }; // nenhuma espécie reconhecida
   if (!r.ok) throw new Error(`Pl@ntNet respondeu ${r.status}`);
@@ -295,10 +297,73 @@ async function identificarPlantNet(env, corpo) {
       nomesPopulares: x.species?.commonNames || [],
       familia: x.species?.family?.scientificNameWithoutAuthor,
       confianca: Math.round((x.score || 0) * 100),
+      fonte: "plantnet",
     })),
     restantesHoje: d.remainingIdentificationRequests,
   };
 }
+
+const ESQUEMA_IDENT = S({
+  candidatos: { type: "array", items: S({ nomeCientifico: str, nomePopular: str, confianca: num, motivo: str }) },
+  observacao: str,
+});
+
+async function conferirComIA(env, lista, pnet) {
+  const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
+  const conteudo = [];
+  lista.slice(0, IDENT.fotosIA).forEach((img, i) => {
+    conteudo.push({ type: "text", text: `Foto ${i + 1}:` });
+    conteudo.push(blocoImagem(img));
+  });
+  conteudo.push({ type: "text", text:
+    `Você é botânico especialista em plantas ornamentais cultivadas no Brasil, inclusive de coleção (Araceae: Philodendron, Anthurium, Monstera, Alocasia; ` +
+    `Marantaceae; bromélias; orquídeas; suculentas). Identifique a espécie desta planta pelas fotos (todas da mesma planta).\n` +
+    `O Pl@ntNet sugeriu, com estas confianças: ${JSON.stringify(pnet.map((c) => ({ nome: c.nomeCientifico, confianca: c.confianca })))}. ` +
+    `Use como pista, mas ele erra com frequência em espécies de coleção e em plantas jovens; olhe formato, textura e nervuras da folha, pecíolo, ` +
+    `hábito (trepadeira no tutor, roseta, pendente) e coloração. Liste até 4 candidatos do mais para o menos provável, com confiança honesta de 0 a 100 ` +
+    `(as confianças não precisam somar 100; se não der para separar duas espécies parecidas, diga isso em "motivo"). ` +
+    `Nome científico aceito hoje (sem autor), nome popular usado no Brasil e um motivo curto. Português do Brasil, sem travessões.` });
+  const resp = await client.messages.create({
+    model: MODELO, max_tokens: 1500,
+    output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMA_IDENT } },
+    messages: [{ role: "user", content: conteudo }],
+  });
+  if (resp.stop_reason !== "end_turn") throw new Error("IA sem resposta completa");
+  return JSON.parse(resp.content.find((b) => b.type === "text")?.text || "{}");
+}
+
+const normNome = (s) => String(s || "").toLowerCase().replace(/[^a-z]+/g, " ").trim().split(" ").slice(0, 2).join(" ");
+
+async function identificarPlantNet(env, corpo) {
+  const lista = (Array.isArray(corpo.imagens) && corpo.imagens.length ? corpo.imagens : [corpo.imagem])
+    .map((x) => (typeof x === "string" ? x : x?.imagem)).filter(Boolean).slice(0, 5);
+  if (!lista.length) throw new Error("envie ao menos uma foto");
+  let pnet = { candidatos: [] }, erroPnet = null;
+  try { pnet = await consultarPlantNet(env, lista, corpo.orgao); } catch (e) { erroPnet = e; }
+  const melhor = pnet.candidatos[0]?.confianca || 0;
+  if (melhor >= IDENT.confiancaOk || !env.ANTHROPIC_API_KEY) {
+    if (erroPnet) throw erroPnet;
+    return pnet;
+  }
+  let ia;
+  try { ia = await conferirComIA(env, lista, pnet.candidatos); }
+  catch (e) { if (erroPnet) throw erroPnet; return { ...pnet, avisoIA: String(e.message || e) }; }
+  // Junta: ordem da IA (que já viu os palpites da Pl@ntNet), depois o que só a Pl@ntNet sugeriu
+  const vistos = new Set(), candidatos = [];
+  for (const c of ia.candidatos || []) {
+    const k = normNome(c.nomeCientifico);
+    if (!k || vistos.has(k)) continue;
+    vistos.add(k);
+    const p = pnet.candidatos.find((x) => normNome(x.nomeCientifico) === k);
+    candidatos.push({
+      nomeCientifico: c.nomeCientifico, nomesPopulares: [...new Set([c.nomePopular, ...(p?.nomesPopulares || [])].filter(Boolean))],
+      familia: p?.familia, confianca: Math.max(0, Math.min(99, Math.round(c.confianca))), fonte: p ? "ambos" : "ia", motivo: c.motivo,
+    });
+  }
+  for (const p of pnet.candidatos) if (!vistos.has(normNome(p.nomeCientifico))) { vistos.add(normNome(p.nomeCientifico)); candidatos.push(p); }
+  return { candidatos: candidatos.slice(0, IDENT.candidatos), revisadoPorIA: true, observacao: ia.observacao, plantnet: pnet.candidatos, restantesHoje: pnet.restantesHoje };
+}
+
 
 // extras: rotas a mais (ex.: conta e dados no Supabase), no formato { "rota": (corpo, request, env) => objeto }
 let EXTRAS = {};

@@ -479,8 +479,109 @@ JD.app = {
     return JD.util.quando(tipo === "rega" ? c.proxima : c.proximoAdubo);
   },
 
+  // ---------- Campo Espécie com busca (catálogo + texto livre + palpites da foto) ----------
+  campoEspecie(pref, rotulo = "Espécie") {
+    return `<label for="${pref}-esp">${rotulo}</label>
+      <div class="campo-ia esp-busca" id="${pref}-esp-box">
+        <input id="${pref}-esp" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false"
+          placeholder="Busque pelo nome popular ou científico" role="combobox" aria-expanded="false" aria-controls="${pref}-esp-lista">
+        <span class="ia-sobre" aria-hidden="true"><i class="giro"></i>Identificando pela foto…</span>
+      </div>
+      <div class="esp-lista" id="${pref}-esp-lista" role="listbox" hidden></div>
+      <div class="esp-cands" id="${pref}-esp-cands"></div>`;
+  },
+
+  // Liga o campo. aoEscolher(escolha) recebe { esp } (catálogo) ou { livre: { cient, nome } } (fora do catálogo).
+  ligarEspecie(pref, aoEscolher) {
+    const u = JD.util, inp = this.$(`#${pref}-esp`), lista = this.$(`#${pref}-esp-lista`), cands = this.$(`#${pref}-esp-cands`);
+    let escolha = null, palpites = [];
+    const rotulo = (e) => `${e.nome}${e.cient && e.cient !== e.nome ? ` (${e.cient})` : ""}`;
+    const linha = (e, i, extra = "") => `<button type="button" class="esp-op" data-i="${i}">${e.emoji || "🌿"}<span><b>${u.esc(e.nome)}</b>${extra}<br>
+      <i>${u.esc(e.cient || "")}</i>${e.apelidos?.length ? `<small> · ${u.esc(e.apelidos.slice(0, 3).join(", "))}</small>` : ""}</span></button>`;
+    let opcoes = [];
+    const fechar = () => { lista.hidden = true; inp.setAttribute("aria-expanded", "false"); };
+    const desenhar = () => {
+      const q = escolha ? "" : inp.value.trim(), achados = q ? JD.busca.especies(q, 40) : [];
+      opcoes = [];
+      let h = "";
+      // Palpites da foto entram no topo enquanto a busca está vazia (ou batem com o texto)
+      const daFoto = q ? [] : palpites;
+      if (daFoto.length) {
+        h += `<p class="esp-titulo">Palpites pela foto</p>`;
+        for (const c of daFoto) { opcoes.push(c); h += linha(c.esp || { nome: c.nome, cient: c.cient, emoji: "📷" }, opcoes.length - 1, ` <span class="tag">${c.confianca}%</span>`); }
+      }
+      if (q) {
+        if (achados.length) h += `<p class="esp-titulo">No catálogo</p>`;
+        for (const e of achados) { opcoes.push({ esp: e }); h += linha(e, opcoes.length - 1); }
+        opcoes.push({ livre: { cient: q, nome: q } });
+        h += `<button type="button" class="esp-op livre" data-i="${opcoes.length - 1}">✍️<span><b>Usar “${u.esc(q)}”</b><br><small>${achados.length ? "Não é nenhuma dessas? " : "Fora do catálogo: "}a IA confere o nome e monta a ficha</small></span></button>`;
+      } else {
+        h += `<p class="esp-titulo">${JD.especies.length} espécies no catálogo. Digite parte do nome (aceita sem acento e com erro)</p>`;
+        const todas = [...JD.especies].sort((a, b) => a.nome.localeCompare(b.nome, "pt"));
+        for (const e of todas) { opcoes.push({ esp: e }); h += linha(e, opcoes.length - 1); }
+      }
+      lista.innerHTML = h;
+      lista.hidden = false; inp.setAttribute("aria-expanded", "true");
+    };
+    const escolher = (op, avisar = true) => {
+      escolha = op.esp ? { esp: op.esp } : { livre: op.livre || { cient: op.cient, nome: op.nome } };
+      inp.value = op.esp ? rotulo(op.esp) : rotulo(escolha.livre);
+      fechar();
+      cands.querySelectorAll(".esp-chip").forEach((b) => b.classList.toggle("on", b.dataset.cient === (op.esp?.cient || escolha.livre?.cient)));
+      if (avisar) aoEscolher?.(escolha, true);
+    };
+    inp.addEventListener("focus", () => { if (escolha) inp.select(); desenhar(); setTimeout(() => inp.scrollIntoView({ block: "start", behavior: "smooth" }), 250); });
+    inp.addEventListener("input", () => { escolha = null; desenhar(); });
+    inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); if (opcoes.length) escolher(opcoes[0]); inp.blur(); } if (ev.key === "Escape") fechar(); });
+    // Escolher na lista sem perder o foco antes do toque (o blur fecharia a lista)
+    lista.addEventListener("mousedown", (ev) => ev.preventDefault());
+    lista.addEventListener("click", (ev) => { const b = ev.target.closest(".esp-op"); if (b) { escolher(opcoes[+b.dataset.i]); inp.blur(); } });
+    inp.addEventListener("blur", () => setTimeout(() => {
+      fechar();
+      // Digitou e saiu sem escolher: vale como texto livre (a IA confere o nome)
+      const q = inp.value.trim();
+      if (!escolha && q) { const exato = JD.busca.especies(q, 1)[0]; const ok = exato && JD.busca.norm(rotulo(exato)).startsWith(JD.busca.norm(q)) && JD.busca.norm(q).length > 3; escolher(ok ? { esp: exato } : { livre: { cient: q, nome: q } }); }
+    }, 150));
+    cands.addEventListener("click", (ev) => {
+      const b = ev.target.closest(".esp-chip");
+      if (b?.dataset.buscar) { inp.value = ""; escolha = null; inp.focus(); return; }
+      if (b) escolher(palpites[+b.dataset.i]);
+    });
+    return {
+      valor: () => escolha,
+      definir: (op, avisar = false) => escolher(op, avisar),
+      // candidatos = [{ nomeCientifico, nomesPopulares, confianca, fonte }] → chips "É uma destas?"
+      palpites(lista2, titulo) {
+        palpites = (lista2 || []).filter((c) => c.nomeCientifico).slice(0, 4).map((c) => {
+          const esp = JD.busca.porCientifico(c.nomeCientifico);
+          return { esp, cient: c.nomeCientifico, nome: esp?.nome || c.nomesPopulares?.[0] || c.nomeCientifico, confianca: c.confianca, fonte: c.fonte };
+        });
+        if (!palpites.length) { cands.innerHTML = ""; return palpites; }
+        const atual = escolha?.esp?.cient || escolha?.livre?.cient;
+        cands.innerHTML = `<p class="sub">${u.esc(titulo || "É uma destas? Toque para trocar:")}</p>` + palpites.map((c, i) =>
+          `<button type="button" class="esp-chip ${(c.esp?.cient || c.cient) === atual ? "on" : ""}" data-i="${i}" data-cient="${u.esc(c.esp?.cient || c.cient)}"><b>${u.esc(c.nome)}</b> <span>${c.confianca}%</span><br><i>${u.esc(c.cient)}</i>${c.fonte === "ia" ? " · IA" : c.fonte === "ambos" ? " · IA e Pl@ntNet" : ""}</button>`).join("")
+          + `<button type="button" class="esp-chip buscar" data-buscar="1">🔎 Nenhuma: buscar pelo nome</button>`;
+        return palpites;
+      },
+      carregando(on) { this.$box?.classList.toggle("ia-carregando", on); inp.disabled = on; },
+      $box: this.$(`#${pref}-esp-box`),
+    };
+  },
+
+  // Escolha do campo Espécie → { especieId, ficha }. Fora do catálogo busca a ficha na IA (com cache).
+  async fichaDaEscolha(escolha) {
+    if (!escolha) return { especieId: null, ficha: null };
+    if (escolha.esp) return { especieId: escolha.esp.id, ficha: null };
+    const { cient, nome } = escolha.livre;
+    let ficha;
+    try { ficha = await Promise.race([JD.ia.ficha(cient, nome !== cient ? nome : undefined), new Promise((_, n) => setTimeout(() => n(new Error("demorou")), 30000))]); }
+    catch (e) { console.warn("ficha", e); ficha = { nomePopular: nome, nomeCientifico: cient, semFicha: true }; }
+    // A IA corrigiu a grafia e a espécie existe no catálogo: usa a do catálogo
+    const local = JD.busca.porCientifico(ficha.nomeCientifico);
+    return local ? { especieId: local.id, ficha: null } : { especieId: null, ficha };
+  },
+
   modalNovaPlanta() {
-    let ficha = null;
     const extras = this.TIPOS_FOTO_PLANTA.filter(([t]) => t !== "inteira");
     const [, rotInteira] = this.TIPOS_FOTO_PLANTA[0];
     const carregando = (txt) => `<span class="ia-sobre" aria-hidden="true"><i class="giro"></i>${txt}</span>`;
@@ -491,8 +592,7 @@ JD.app = {
         ${this.campoFoto("np-foto", "📷 Fotografar")}</div></div>
       ${this.slotsFotos("np", extras)}
       <div id="np-id" class="sub" style="margin-top:8px" aria-live="polite">${JD.ia.demo() ? "Modo demo: a identificação é simulada até você ligar a IA em ⚙️." : ""}</div>
-      <label>Espécie<div class="campo-ia" id="np-esp-box"><select id="np-esp"><option value="">— identificar pela foto ou escolher —</option>
-        ${JD.especies.map((e) => `<option value="${e.id}">${e.emoji} ${e.nome} (${e.cient})</option>`).join("")}</select>${carregando("Identificando pela foto…")}</div></label>
+      ${this.campoEspecie("np")}
       <label>Apelido<div class="campo-ia" id="np-nome-box"><input id="np-nome" placeholder="ex.: Costela da sala">${carregando("Preenchendo pela foto…")}</div></label>
       <label>Ambiente<select id="np-amb">${this.opcoesAmbientes()}</select></label>
       ${this.campoFonteLuz("np")}
@@ -509,38 +609,39 @@ JD.app = {
     const coleta = this.ligarSlots("np", extras, (t) => { if (t === "folhas") agendar(); });
     const prevNp = this.ligarFonteLuz("np", {}, () => this.dados.ambientes.find((a) => a.id === this.$("#np-amb").value));
     this.$("#np-amb").addEventListener("change", () => prevNp(false));
-    // Identificação pela planta inteira e pelas folhas de perto (até 5 fotos numa consulta à Pl@ntNet).
-    // Folha nova refaz a consulta, a não ser que a pessoa já tenha escolhido a espécie na lista.
-    let identificando = false, espManual = false, nomeAuto = "", seq = 0, tempo = null;
-    this.$("#np-esp").addEventListener("change", () => (espManual = true));
+    // Identificação pela planta inteira e pelas folhas de perto (até 5 fotos; o servidor junta Pl@ntNet e a leitura da IA).
+    // Folha nova refaz a consulta, a não ser que a pessoa já tenha escolhido a espécie no campo.
+    let identificando = false, espManual = false, nomeAuto = "", seq = 0, tempo = null, preFicha = null;
+    // A ficha da espécie escolhida já começa a ser buscada na hora, para o Salvar não esperar
+    const prepararFicha = (esc) => { preFicha = esc ? { esc, prom: this.fichaDaEscolha(esc) } : null; };
+    const esp = this.ligarEspecie("np", (esc, manual) => { if (manual) espManual = true; prepararFicha(esc); });
     const box = (id, on) => { const b = this.$(`#${id}-box`); if (!b) return; b.classList.toggle("ia-carregando", on); b.querySelector("select,input").disabled = on; };
     const carregandoCampos = (on, comNome) => { identificando = on; box("np-esp", on); box("np-nome", on && comNome); };
     const identificar = async () => {
       const fotos = [coleta.inteira, ...(coleta.folhas || [])].filter(Boolean).slice(0, 5);
       if (!fotos.length || espManual || !this.$("#np-id")) return;
-      const minha = ++seq, alvo = this.$("#np-id"), nomeEl = this.$("#np-nome");
+      const minha = ++seq, alvo = this.$("#np-id"), nomeEl = this.$("#np-nome"), u = JD.util;
       const comNome = !nomeEl.value || nomeEl.value === nomeAuto;
       alvo.innerHTML = `<i class="giro"></i> Identificando pela${fotos.length > 1 ? `s ${fotos.length} fotos` : " foto"}…`;
       carregandoCampos(true, comNome);
       try {
-        // A Pl@ntNet costuma responder em poucos segundos; sem resposta em 25 s, libera os campos
-        const r = await Promise.race([JD.ia.identificar(fotos.map((f) => f.img)), new Promise((_, nao) => setTimeout(() => nao(new Error("demorou demais")), 25000))]);
+        // Pl@ntNet responde em poucos segundos; quando ela fica em dúvida a IA confere as fotos (mais uns segundos)
+        const r = await Promise.race([JD.ia.identificar(fotos.map((f) => f.img)), new Promise((_, nao) => setTimeout(() => nao(new Error("demorou demais")), 45000))]);
         if (minha !== seq || !this.$("#np-id")) return; // chegou uma foto nova no meio ou o formulário fechou
-        const c = r.candidatos?.[0];
-        if (!c) { alvo.textContent = "Não reconheci a espécie. Escolha na lista ou tente outra foto."; return; }
-        alvo.innerHTML = `Parece <b>${JD.util.esc(c.nomesPopulares?.[0] || c.nomeCientifico)}</b> <i>(${JD.util.esc(c.nomeCientifico)})</i>, ${c.confianca}% de confiança${fotos.length > 1 ? ` · ${fotos.length} fotos` : ""}${r.demo ? " · demo" : ""}`;
-        const local = JD.especies.find((e) => e.cient.toLowerCase() === c.nomeCientifico.toLowerCase());
-        if (local) { this.$("#np-esp").value = local.id; ficha = null; }
-        else {
-          this.$("#np-esp").value = "";
-          alvo.insertAdjacentHTML("beforeend", `<br><i class="giro"></i> Buscando a ficha de cuidados…`);
-          ficha = await JD.ia.ficha(c.nomeCientifico, c.nomesPopulares?.[0]);
-          if (minha !== seq || !this.$("#np-id")) return;
-          alvo.innerHTML = alvo.innerHTML.replace(/<br>.*$/, "");
-        }
-        if (comNome && (!nomeEl.value || nomeEl.value === nomeAuto)) nomeEl.value = nomeAuto = c.nomesPopulares?.[0] || c.nomeCientifico;
+        const ps = esp.palpites(r.candidatos || [], "Não tenho certeza. É uma destas? Toque para trocar:");
+        if (!ps.length) { alvo.textContent = "Não reconheci a espécie. Busque pelo nome no campo abaixo ou tente outra foto."; return; }
+        const [top, seg] = ps;
+        const alta = top.confianca >= 60 && (!seg || top.confianca - seg.confianca >= 20);
+        if (alta && ps.length > 1) esp.palpites(r.candidatos, "Outras possibilidades:");
+        const quem = `<b>${u.esc(top.nome)}</b> <i>(${u.esc(top.cient)})</i>`;
+        const extra = `${fotos.length > 1 ? ` · ${fotos.length} fotos` : ""}${r.revisadoPorIA ? " · conferido pela IA" : ""}${r.demo ? " · demo" : ""}`;
+        alvo.innerHTML = alta ? `Identifiquei ${quem}, ${top.confianca}% de confiança${extra}`
+          : `Não tenho certeza. O mais provável é ${quem} (${top.confianca}%)${extra}. Se não for, toque na certa abaixo ou busque pelo nome.`;
+        esp.definir(top);
+        prepararFicha(esp.valor());
+        if (comNome && (!nomeEl.value || nomeEl.value === nomeAuto)) nomeEl.value = nomeAuto = top.nome;
       } catch (e) {
-        if (minha === seq && this.$("#np-id")) alvo.textContent = "Não consegui identificar agora (" + e.message + "). Escolha a espécie na lista ou tente de novo.";
+        if (minha === seq && this.$("#np-id")) alvo.textContent = "Não consegui identificar agora (" + e.message + "). Busque a espécie pelo nome ou tente de novo.";
       } finally {
         if (minha === seq) carregandoCampos(false);
       }
@@ -551,7 +652,7 @@ JD.app = {
       const btn = this.$("#np-ok"), erroEl = this.$("#np-erro");
       if (btn.disabled) return;
       erroEl.textContent = "";
-      if (identificando) { erroEl.textContent = "Aguarde a identificação pela foto terminar (ou escolha a espécie na lista)."; return; }
+      if (identificando) { erroEl.textContent = "Aguarde a identificação pela foto terminar (ou busque a espécie pelo nome)."; return; }
       // O iPhone ignora o "max" do campo de data: confere aqui
       const datas = { rega: this.$("#np-rega").value, adubo: this.$("#np-adubo").value };
       const fonteLuz = this.lerFonteLuz("np");
@@ -561,7 +662,12 @@ JD.app = {
       const diagnosticar = this.$("#np-diag").checked;
       let novoId = null, nFotos = 0;
       try {
-        const especieId = this.$("#np-esp").value || (ficha ? null : JD.especies[0].id);
+        // Espécie: catálogo ou ficha da IA (já em andamento desde a escolha). Sem escolha, fica a genérica.
+        const esc = esp.valor();
+        if (esc?.livre) btn.textContent = "Buscando a ficha…";
+        const { especieId: idEsc, ficha } = preFicha && preFicha.esc === esc ? await preFicha.prom : await this.fichaDaEscolha(esc);
+        btn.textContent = "Salvando…";
+        const especieId = idEsc || (ficha ? null : JD.especies[0].id);
         const p = {
           id: JD.util.id(), apelido: this.$("#np-nome").value.trim() || "Minha planta", especieId, ficha,
           ambienteId: this.$("#np-amb").value || null, saude: 80, criadoEm: JD.util.hoje(),
@@ -607,7 +713,7 @@ JD.app = {
     const fotos = this.fotosDe(p);
     this.modal(`
       <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">${u.esc(p.apelido)}</h2>
-        <p class="sub">${u.esc(esp.nome || "")} · <i>${u.esc(esp.cient || "")}</i></p></div></div>
+        <p class="sub">${u.esc(esp.nome || "")} · <i>${u.esc(esp.cient || "")}</i></p></div><button class="btn mini sec" style="flex:none" onclick="JD.app.modalEditarPlanta('${id}')" aria-label="Editar dados da planta">✏️ Editar</button></div>
       <div class="saude"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div>
       <p class="sub">Saúde ${p.saude ?? 80}/100 ${p.diagnostico ? "· " + u.esc(p.diagnostico.resumo) : ""}</p>
 
@@ -659,7 +765,7 @@ JD.app = {
       <h3 style="margin-top:16px">Histórico</h3>
       ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} · ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}${e.geo?.rumo != null ? ` · 🧭 ${JD.sol.ponto8(e.geo.rumo)} ${e.geo.rumo}°` : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
 
-      <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
+      <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn sec" onclick="JD.app.modalEditarPlanta('${id}')">✏️ Editar dados</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
     this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
     this.$("#pl-amb").onchange = async (ev) => {
@@ -702,6 +808,74 @@ JD.app = {
   },
 
   limpa(p) { const c = { ...p }; delete c._calc; delete c._grupo; delete c._dim; return c; },
+
+  // Editar o cadastro: espécie (mesma busca do cadastro), apelido, ambiente, vaso e últimos cuidados.
+  // Trocar a espécie recalcula ficha, rega, adubo, alertas e o modelo 3D (tudo sai de especieDa) e oferece novo diagnóstico.
+  modalEditarPlanta(id) {
+    const u = JD.util, p = this.dados.plantas.find((x) => x.id === id);
+    if (!p) return;
+    const esp = this.especieDa(p), c = p._calc || {}, v = p.vaso || {};
+    const mats = { plastico: "Plástico", barro: "Barro", ceramica: "Cerâmica", canteiro: "Canteiro" };
+    this.modal(`
+      <h2>✏️ Editar ${u.esc(p.apelido)}</h2>
+      ${this.campoEspecie("ed", "Espécie (toque para buscar e trocar)")}
+      <label>Apelido<input id="ed-nome" value="${u.esc(p.apelido)}"></label>
+      <label>Ambiente<select id="ed-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
+      <div class="grade2"><label>Vaso (diâmetro cm)<input id="ed-diam" type="number" inputmode="numeric" value="${v.diametroCm || 20}"></label>
+        <label>Material<select id="ed-mat">${Object.entries(mats).map(([k, t]) => `<option value="${k}" ${v.material === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
+      <label><input type="checkbox" id="ed-dren" ${v.drenagem !== false ? "checked" : ""} style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
+      <p class="sub" style="margin-top:10px">Últimos cuidados. Mudou a data? Ela entra no histórico como informada.</p>
+      <div class="grade2"><label>Última rega<input id="ed-rega" type="date" max="${u.hoje()}" value="${c.ultimaRega || ""}"></label>
+        <label>Último adubo<input id="ed-adubo" type="date" max="${u.hoje()}" value="${c.ultimoAdubo || ""}"></label></div>
+      <label class="np-diag" id="ed-diag-box" hidden><input type="checkbox" id="ed-diag" checked style="width:auto;min-height:0"> 🩺 Refazer o diagnóstico com a espécie nova</label>
+      <p class="erro-form" id="ed-erro" role="alert"></p>
+      <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Cancelar</button><button class="btn" id="ed-ok">Salvar</button></div>`);
+    const espIni = JD.especiePorId(p.especieId);
+    let preFicha = null;
+    const campo = this.ligarEspecie("ed", (esc) => {
+      preFicha = { esc, prom: this.fichaDaEscolha(esc) };
+      const mudou = esc.esp ? esc.esp.cient !== esp.cient : JD.busca.norm(esc.livre.cient) !== JD.busca.norm(esp.cient);
+      this.$("#ed-diag-box").hidden = !(mudou && this.fotosDe(p).length);
+    });
+    if (espIni) campo.definir({ esp: espIni }); else if (esp.cient) campo.definir({ livre: { cient: esp.cient, nome: esp.nome || esp.cient } });
+    const escIni = campo.valor();
+    this.$("#ed-ok").onclick = async () => {
+      const btn = this.$("#ed-ok"), erroEl = this.$("#ed-erro");
+      if (btn.disabled) return;
+      const datas = { rega: this.$("#ed-rega").value, adubo: this.$("#ed-adubo").value };
+      if (Object.values(datas).some((d) => d && d > u.hoje())) { erroEl.textContent = "A data do último cuidado não pode ser no futuro."; return; }
+      btn.disabled = true; btn.textContent = "Salvando…";
+      try {
+        const esc = campo.valor(), eventos = [];
+        if (esc && esc !== escIni) {
+          btn.textContent = esc.livre ? "Buscando a ficha…" : "Salvando…";
+          const r = preFicha && preFicha.esc === esc ? await preFicha.prom : await this.fichaDaEscolha(esc);
+          const nova = r.especieId ? JD.especiePorId(r.especieId) : JD.especieDeFicha(r.ficha);
+          if (nova.cient !== esp.cient) {
+            p.especieAnterior = { nome: esp.nome, cient: esp.cient, em: u.hoje() };
+            p.especieId = r.especieId; if (r.ficha) p.ficha = r.ficha; else delete p.ficha;
+            eventos.push({ tipo: "mudanca", detalhe: `espécie corrigida: ${esp.nome} → ${nova.nome} (${nova.cient})` });
+          }
+        }
+        p.apelido = this.$("#ed-nome").value.trim() || p.apelido;
+        const amb = this.$("#ed-amb").value || null;
+        if (amb !== (p.ambienteId || null)) { p.ambienteId = amb; delete p.pos; eventos.push({ tipo: "mudanca", detalhe: "mudou de ambiente" }); }
+        p.vaso = { ...v, diametroCm: +this.$("#ed-diam").value || 20, material: this.$("#ed-mat").value, drenagem: this.$("#ed-dren").checked };
+        await JD.db.salvar("plantas", this.limpa(p));
+        for (const e of eventos) await JD.db.salvar("eventos", { id: u.id(), plantaId: id, data: u.hoje(), ...e });
+        const antes = { rega: c.ultimaRega || "", adubo: c.ultimoAdubo || "" };
+        for (const [tipo, data] of Object.entries(datas))
+          if (data && data !== antes[tipo]) await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo, data, detalhe: "informado na edição" });
+        const refazer = !this.$("#ed-diag-box").hidden && this.$("#ed-diag").checked && eventos.some((e) => e.detalhe.startsWith("espécie"));
+        await this.recarregar();
+        JD.util.toast("Dados da planta atualizados");
+        if (refazer) this.reanalisar(id); else this.modalPlanta(id);
+      } catch (e) {
+        console.error(e); erroEl.textContent = "Não consegui salvar: " + (e?.message || e);
+        btn.disabled = false; btn.textContent = "Salvar";
+      }
+    };
+  },
 
   async apagarPlanta(id) {
     if (!confirm("Remover esta planta e o histórico dela?")) return;
@@ -794,6 +968,9 @@ JD.app = {
     if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
     const ant = p.diagnostico;
     const anterior = ant ? { data: ant.data, saude: ant.saude, resumo: ant.resumo, sinais: ant.sinais, acoes: ant.acoes } : null;
+    // Espécie corrigida depois do último diagnóstico: avisa a IA para não herdar a análise da espécie errada
+    if (anterior && p.especieAnterior && ant.data <= p.especieAnterior.em)
+      anterior.obs = `Este diagnóstico foi feito quando a espécie estava cadastrada errada (${p.especieAnterior.cient}). A espécie certa é ${esp.cient}: reavalie tudo para ela.`;
     const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null, anterior);
     // Enquanto a IA pensava a pessoa pode ter mexido na planta (ou apagado): grava sobre a versão atual
     const atual = this.dados.plantas.find((x) => x.id === p.id);

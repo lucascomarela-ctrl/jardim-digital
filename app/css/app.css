@@ -214,3 +214,21 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .tag.diag-on{color:var(--acc-tx);border-color:var(--acc)}
 .card.diag-on{border-color:var(--acc)}
 .card.diag-on b .giro{margin-right:6px}
+/* Campo Espécie com busca: lista no fluxo da página (não corta dentro da janela) e palpites da foto em botões */
+.esp-lista{margin-top:6px;max-height:min(340px,48vh);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line2);border-radius:12px;background:var(--bg)}
+.esp-lista[hidden]{display:none}
+.esp-titulo{margin:0;padding:8px 12px 4px;font-size:12px;color:var(--dim)}
+.esp-op{display:flex;gap:10px;align-items:flex-start;width:100%;min-height:44px;padding:9px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-size:15px;line-height:1.3;cursor:pointer}
+.esp-op span{min-width:0;overflow-wrap:anywhere}
+.esp-op i,.esp-op small{color:var(--dim);font-size:13px}
+.esp-op.livre{background:var(--card2)}
+.esp-op:active{background:var(--card2)}
+.esp-cands{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.esp-cands .sub{width:100%;margin:0}
+.esp-chip{flex:1 1 140px;min-width:0;min-height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:12px;background:var(--card2);text-align:left;font-size:14px;line-height:1.3;overflow-wrap:anywhere;cursor:pointer}
+.esp-chip span{color:var(--acc-tx);font-weight:700}
+.esp-chip i{color:var(--dim);font-size:12.5px}
+.esp-chip.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.esp-chip.buscar{flex-basis:100%;text-align:center}
+input[type=search]{-webkit-appearance:none;appearance:none}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
