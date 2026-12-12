@@ -30,11 +30,18 @@ JD.rega = {
     if (luzLocal === "sombra") f *= 1.2;
     if (naPlanta && luzLocal !== ambiente?.luz) motivos.push(`a ${JD.util.metros(naPlanta.distanciaM)} ${naPlanta.fonte.de}`);
 
-    const intervalo = Math.max(1, Math.round(especie.rega * f));
+    // Aprendido com a pessoa: "ainda úmida" alonga, regar antes da hora encurta (planta.ajusteRega, 0,5 a 2)
+    const ajuste = Math.min(2, Math.max(0.5, planta.ajusteRega || 1));
+    if (ajuste > 1.05) motivos.push("pelo que você notou, a terra demora a secar");
+    if (ajuste < 0.95) motivos.push("pelo que você notou, ela seca antes");
+    const intervalo = Math.max(1, Math.round(especie.rega * f * ajuste));
     // Sem rega registrada: fica pendente (para hoje), nada é dado como feito na data do cadastro
     const ultimaRega = this.ultimo(eventos, planta.id, "rega");
     const regaPendente = !ultimaRega;
     let proxima = regaPendente ? u.hoje() : u.somaDias(ultimaRega, intervalo);
+    // "Ainda úmida": adiamento registrado depois da última rega empurra a próxima
+    const adiada = eventos.filter((x) => x.plantaId === planta.id && x.tipo === "adiada" && (!ultimaRega || x.data >= ultimaRega)).sort((a, b) => (a.data < b.data ? 1 : -1))[0];
+    if (adiada && !regaPendente) { const ate = u.somaDias(adiada.data, adiada.dias || 2); if (ate > proxima) { proxima = ate; motivos.unshift("terra estava úmida"); } }
 
     // Chuva adia a rega de planta exposta
     let adiadaPorChuva = false;

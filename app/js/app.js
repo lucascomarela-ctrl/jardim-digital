@@ -131,7 +131,8 @@ JD.app = {
     return `<div class="linha item-tarefa">
       ${this.thumb(p)}
       <div class="cresce"><b class="nome-curto">${u.esc(p.apelido)}</b><span class="sub">${u.quando(i.data)}${extra ? " · " + u.esc(extra) : ""}</span></div>
-      <button class="btn mini ${i.tipo === "rega" ? "" : "sec"}" onclick="JD.app.registrarLote(['${p.id}'],'${i.tipo}')">${i.tipo === "rega" ? "💧" : "🧪"} Feito</button>
+      <div class="item-acoes"><button class="btn mini ${i.tipo === "rega" ? "" : "sec"}" onclick="JD.app.registrarLote(['${p.id}'],'${i.tipo}')">${i.tipo === "rega" ? "💧" : "🧪"} Feito</button>
+        ${i.tipo === "rega" ? `<button class="btn mini sec" onclick="JD.app.adiarRega('${p.id}')" title="A terra ainda está úmida: adia e o app aprende o ritmo dela">Ainda úmida</button>` : ""}</div>
     </div>`;
   },
 
@@ -246,9 +247,16 @@ JD.app = {
     ids = [...new Set(ids)].filter((id) => this.dados.plantas.some((p) => p.id === id));
     if (!ids.length) return;
     const perfilAntes = { xp: this.perfil.xp || 0, contagem: { ...(this.perfil.contagem || {}) } };
+    const plantasAntes = [];
     const eventos = [];
     let subiu = null;
     for (const id of ids) {
+      const pl = this.dados.plantas.find((x) => x.id === id);
+      if (tipo === "rega" && !opts.estimado && pl?._calc && !pl._calc.regaPendente && pl._calc.proxima > JD.util.somaDias(JD.util.hoje(), 1)) {
+        plantasAntes.push(this.limpa(pl));
+        pl.ajusteRega = Math.max(0.5, (pl.ajusteRega || 1) * 0.93);
+        await JD.db.salvar("plantas", this.limpa(pl));
+      }
       const ev = { id: JD.util.id(), plantaId: id, tipo, data: opts.datas?.[id] || JD.util.hoje(), detalhe: opts.detalhe || "" };
       if (opts.estimado) ev.estimado = true;
       await JD.db.salvar("eventos", ev);
@@ -259,7 +267,20 @@ JD.app = {
     const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴" }[tipo] || "✅";
     const msg = opts.aviso || (ids.length === 1 ? `${icone} ${nome[0][0].toUpperCase() + nome[0].slice(1)} de ${this.dados.plantas.find((p) => p.id === ids[0]).apelido} registrada`
       : `${icone} ${ids.length} ${nome[1]} registradas`);
-    await this.depoisDeRegistrar({ eventos, plantas: [], perfilAntes }, subiu ? `🎉 Subiu para ${subiu}! ${msg}` : msg);
+    await this.depoisDeRegistrar({ eventos, plantas: plantasAntes, perfilAntes }, subiu ? `🎉 Subiu para ${subiu}! ${msg}` : msg);
+  },
+
+  // "Ainda úmida": adia a rega uns 30% do intervalo e alonga o intervalo aprendido desta planta
+  async adiarRega(id) {
+    const p = this.dados.plantas.find((x) => x.id === id), c = p?._calc;
+    if (!p || !c) return;
+    const dias = Math.max(1, Math.round((c.intervalo || 7) * 0.3));
+    const antes = this.limpa(p);
+    p.ajusteRega = Math.min(2, (p.ajusteRega || 1) * 1.1);
+    await JD.db.salvar("plantas", this.limpa(p));
+    const ev = { id: JD.util.id(), plantaId: id, tipo: "adiada", data: JD.util.hoje(), dias, detalhe: `terra ainda úmida, rega adiada ${dias} dia(s)` };
+    await JD.db.salvar("eventos", ev);
+    await this.depoisDeRegistrar({ eventos: [ev.id], plantas: [antes] }, `⏭️ Rega de ${p.apelido} adiada, próxima ${JD.util.quando(JD.util.somaDias(JD.util.hoje(), dias))}`);
   },
 
   // Recarrega, redesenha o que está aberto e oferece Desfazer
@@ -893,13 +914,14 @@ JD.app = {
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="np-diam" type="number" inputmode="numeric" value="20"></label>
         <label>Material<select id="np-mat"><option value="plastico">Plástico</option><option value="barro">Barro</option><option value="ceramica">Cerâmica</option><option value="canteiro">Canteiro</option></select></label></div>
       <label><input type="checkbox" id="np-dren" checked style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
-      <p class="sub" style="margin-top:10px">Já cuidou dela? Informe a data. Em branco, fica <b>pendente</b> até você registrar.</p>
-      <div class="grade2"><label>Última rega<input id="np-rega" type="date" max="${JD.util.hoje()}"></label>
-        <label>Último adubo<input id="np-adubo" type="date" max="${JD.util.hoje()}"></label></div>
+      <p class="sub" style="margin-top:12px">Já cuidou dela? Toque numa opção. Sem resposta, ela entra no "Ponto de partida" do Hoje.</p>
+      ${this.campoDataCuidado("np-rega", "💧 Última rega", "rega")}
+      ${this.campoDataCuidado("np-adubo", "🧪 Último adubo", "adubo")}
       <label class="np-diag"><input type="checkbox" id="np-diag" checked style="width:auto;min-height:0"> 🩺 Fazer o primeiro diagnóstico com as fotos ao salvar (em segundo plano)</label>
       <p class="erro-form" id="np-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="np-ok">Salvar</button></div>
     `);
+    this.ligarDataCuidado("np-rega"); this.ligarDataCuidado("np-adubo");
     const coleta = this.ligarSlots("np", extras, (t) => { if (t === "folhas") agendar(); if (t === "local") agendarEst(); });
     const prevNp = this.ligarFonteLuz("np", {}, () => this.dados.ambientes.find((a) => a.id === this.$("#np-amb").value));
     this.$("#np-amb").addEventListener("change", () => prevNp(false));
@@ -1155,6 +1177,23 @@ JD.app = {
 
   // Abre na hora: tudo o que já está no aparelho entra direto; a ficha técnica, se ainda não estiver guardada,
   // chega depois sem segurar a janela (antes a janela só abria quando a IA respondia, vários segundos).
+  // Data do último cuidado por toque (Hoje, 2 ou 3 dias...), com a data exata como opção. Grava no campo de data.
+  campoDataCuidado(id, rotulo, tipo, valor = "") {
+    const ops = tipo === "rega" ? [["Hoje", 0], ["2 ou 3 dias", 2], ["1 semana", 7]] : [["Neste mês", 15], ["1 a 2 meses", 45], ["Faz tempo", 90]];
+    return `<div class="data-cuidado"><b>${rotulo}</b>
+      <div class="chips">${ops.map(([t, d]) => `<button type="button" class="chip" data-alvo="${id}" data-dias="${d}">${t}</button>`).join("")}<button type="button" class="chip" data-alvo="${id}" data-dias="">Não sei</button></div>
+      <label class="data-outra">Ou a data exata<input id="${id}" type="date" max="${JD.util.hoje()}" value="${valor || ""}"></label></div>`;
+  },
+  ligarDataCuidado(id) {
+    const campo = this.$("#" + id), chips = [...this.$("#modal-corpo").querySelectorAll(`[data-alvo="${id}"]`)];
+    const marcar = (b) => chips.forEach((c) => c.classList.toggle("on", c === b));
+    chips.forEach((b) => (b.onclick = () => {
+      campo.value = b.dataset.dias === "" ? "" : JD.util.somaDias(JD.util.hoje(), -+b.dataset.dias);
+      marcar(b); this._modalSujo = true;
+    }));
+    campo.addEventListener("change", () => marcar(null));
+  },
+
   modalPlanta(id) {
     const u = JD.util, p = this.dados.plantas.find((x) => x.id === id);
     if (!p) return;
@@ -1163,7 +1202,7 @@ JD.app = {
     const hist = this.dados.eventos.filter((e) => e.plantaId === id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
     const nChat = this.mensagensChat(id).length;
     const fotosNovas = this.fotosSemDiagnostico(p);
-    const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍", cuidado: "✅" };
+    const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍", cuidado: "✅", adiada: "⏭️" };
     const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
     const luzP = JD.sol.naPlanta(p, amb, this.perfil.local);
     const fotos = this.fotosDe(p);
@@ -1276,12 +1315,13 @@ JD.app = {
       <div class="grade2"><label>Vaso (diâmetro cm)<input id="ed-diam" type="number" inputmode="numeric" value="${v.diametroCm || 20}"></label>
         <label>Material<select id="ed-mat">${Object.entries(mats).map(([k, t]) => `<option value="${k}" ${v.material === k ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
       <label><input type="checkbox" id="ed-dren" ${v.drenagem !== false ? "checked" : ""} style="width:auto;min-height:0"> Vaso com furo de drenagem</label>
-      <p class="sub" style="margin-top:10px">Últimos cuidados. Mudou a data? Ela entra no histórico como informada.</p>
-      <div class="grade2"><label>Última rega<input id="ed-rega" type="date" max="${u.hoje()}" value="${c.ultimaRega || ""}"></label>
-        <label>Último adubo<input id="ed-adubo" type="date" max="${u.hoje()}" value="${c.ultimoAdubo || ""}"></label></div>
+      <p class="sub" style="margin-top:12px">Últimos cuidados. Mudou? Entra no histórico como informado.</p>
+      ${this.campoDataCuidado("ed-rega", "💧 Última rega", "rega", c.ultimaRega)}
+      ${this.campoDataCuidado("ed-adubo", "🧪 Último adubo", "adubo", c.ultimoAdubo)}
       <label class="np-diag" id="ed-diag-box" hidden><input type="checkbox" id="ed-diag" checked style="width:auto;min-height:0"> 🩺 Refazer o diagnóstico com a espécie nova</label>
       <p class="erro-form" id="ed-erro" role="alert"></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Cancelar</button><button class="btn" id="ed-ok">Salvar</button></div>`);
+    this.ligarDataCuidado("ed-rega"); this.ligarDataCuidado("ed-adubo");
     const espIni = JD.especiePorId(p.especieId);
     let preFicha = null;
     // Apelido acompanha a espécie enquanto for o nome padrão da anterior (apelido próprio não é trocado)
