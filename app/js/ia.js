@@ -27,6 +27,23 @@ JD.ia = {
     });
   },
 
+  // Reduz uma foto já guardada (data URL) para mandar à IA mais leve. Se já for pequena, devolve a mesma.
+  reduzirDataUrl(dataUrl, max = 800) {
+    return new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        if (k >= 1) return ok(dataUrl);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => ok(dataUrl);
+      img.src = dataUrl;
+    });
+  },
+
   async chamar(rota, corpo) {
     if (this.demo()) return this.respostaDemo(rota, corpo);
     const r = await fetch(`${this.url()}/${rota}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
@@ -37,7 +54,11 @@ JD.ia = {
 
   identificar: (imagem) => JD.ia.chamar("identificar", { imagem }),
   // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
-  diagnosticar: (fotos, planta, ambiente) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente }),
+  // fotos = [{ imagem, tipo }] (até 12). "anterior" = último diagnóstico, para a IA comparar a evolução.
+  diagnosticar: (fotos, planta, ambiente, anterior) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior }),
+  // Chat por planta. mensagens = [{ papel: "eu" | "ia", texto, imagens: [dataURL] }]; só as fotos da última mensagem vão como imagem.
+  // fotosPlanta = até 3 fotos da galeria (reduzidas), para a IA conhecer a planta. Devolve { texto }.
+  conversar: (planta, mensagens, fotosPlanta) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
   analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
 
@@ -71,6 +92,16 @@ JD.ia = {
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
           sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
           localAdequado: true, localComentario: "Luz indireta adequada para a espécie.", urgencia: "baixa" };
+      case "chat": {
+        const ultima = (corpo.mensagens || []).slice(-1)[0] || {}, nFotos = (ultima.imagens || []).length;
+        const nome = corpo.planta?.apelido || "sua planta", pergunta = String(ultima.texto || "").toLowerCase();
+        let texto = nFotos ? `Recebi ${nFotos} foto(s) da ${nome}. As folhas parecem firmes; se houver manchas marrons nas pontas, costuma ser ar seco ou rega irregular.` : `Sobre a ${nome}: `;
+        if (/reg|água|agua/.test(pergunta)) texto += " Regue quando os 2 a 3 cm de cima do substrato estiverem secos, até escorrer pelo furo do vaso.";
+        else if (/adub/.test(pergunta)) texto += " Na primavera e no verão, adube a cada 30 dias com NPK 10-10-10 diluído, sempre com o substrato úmido.";
+        else if (/amarel|mancha|seca|marrom/.test(pergunta)) texto += " Folha amarela ou com ponta seca geralmente vem de excesso de água ou de ar seco. Confira se o vaso drena bem.";
+        else if (!nFotos) texto += "posso ajudar com rega, adubo, luz, pragas ou replantio. Se quiser, mande uma foto de perto da parte que preocupa.";
+        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)" };
+      }
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
           frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };

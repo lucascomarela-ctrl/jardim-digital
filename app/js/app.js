@@ -416,7 +416,9 @@ JD.app = {
     const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
     let f = p.ficha;
     if (!f && esp.cient) { try { f = await JD.ia.ficha(esp.cient, esp.nome); } catch { f = null; } }
-    const hist = this.dados.eventos.filter((e) => e.plantaId === id).sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
+    const hist = this.dados.eventos.filter((e) => e.plantaId === id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
+    const nChat = this.mensagensChat(id).length;
+    const fotosNovas = this.fotosSemDiagnostico(p);
     const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍" };
     const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
     const fotos = this.fotosDe(p);
@@ -442,7 +444,11 @@ JD.app = {
       <div class="acoes" style="justify-content:flex-start;margin-top:4px">
         <button class="btn mini" onclick="JD.app.modalDiagnostico('${id}')">🩺 Diagnóstico com fotos</button>
         <button class="btn mini sec" onclick="JD.app.modalFotosPlanta('${id}')">📷 Adicionar fotos</button>
+        ${fotos.length ? `<button class="btn mini ${fotosNovas.length ? "" : "sec"}" onclick="JD.app.reanalisar('${id}')">🔄 Reanalisar com IA</button>` : ""}
+        <button class="btn mini sec" onclick="JD.app.modalChat('${id}')">💬 Conversar com a IA${nChat ? ` (${nChat})` : ""}</button>
       </div>
+      ${fotos.length && fotosNovas.length && p.diagnostico ? `<p class="aviso">📸 ${fotosNovas.length} foto(s) nova(s) desde o último diagnóstico. Toque em "Reanalisar com IA" para atualizar usando todas as fotos.</p>` : ""}
+      ${this.blocoDiagnostico(p)}
 
       <h3 style="margin-top:16px">📸 Fotos (${fotos.length})</h3>
       ${this.galeria(fotos, "p:" + id)}
@@ -522,28 +528,258 @@ JD.app = {
       if (!fotosIA.length) return;
       botao.disabled = true; res.innerHTML = `<p class="sub">🔎 Analisando ${fotosIA.length} foto(s)…</p>`;
       try {
-        const esp = this.especieDa(p);
         const geo = [...novas, ...[...guardadas].reverse()].find((f) => f.geo?.rumo != null)?.geo || null;
-        const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
-        const expo = JD.sol.exposicao(geo);
-        if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
-        const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null);
-        p.saude = Math.round(d.saude); p.diagnostico = { ...d, data: JD.util.hoje(), fotos: fotosIA.length };
-        this.juntarFotos(p, novas, "inteira");
-        await JD.db.salvar("plantas", this.limpa(p));
-        await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: id, tipo: "diagnostico", data: JD.util.hoje(), detalhe: d.resumo, geo });
-        await JD.game.ganhar("diagnostico", this.perfil);
-        await this.recarregar();
-        const u = JD.util;
-        res.innerHTML = `<div class="card"><h3>Saúde ${d.saude}/100 · urgência ${u.esc(d.urgencia)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
-          <p class="sub">${fotosIA.length} foto(s) analisadas</p>
-          <p>${u.esc(d.resumo)}</p>
-          <b>Sinais</b><ul class="lista">${d.sinais.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-          <b>Causas prováveis</b><ul class="lista">${d.causasProvaveis.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-          <b>O que fazer</b><ul class="lista">${d.acoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-          <p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p></div>${geo ? `<div class="card"><h3>☀️ Luz e direção</h3>${this.blocoExposicao(geo)}</div>` : ""}`;
+        const d = await this.rodarDiagnostico(p, fotosIA, novas, geo);
+        res.innerHTML = this.htmlDiagnostico(d, geo);
         res.scrollIntoView({ behavior: "smooth" });
       } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; botao.disabled = false; }
+    };
+  },
+
+  // ---------- Diagnóstico: compartilhado entre "Diagnóstico com fotos" e "Reanalisar com IA" ----------
+  MAX_FOTOS_REANALISE: 12,
+
+  // Fotos da galeria que entraram depois do último diagnóstico (pelo id; diagnósticos antigos, pela data)
+  fotosSemDiagnostico(p) {
+    const fotos = this.fotosDe(p), d = p.diagnostico;
+    if (!d) return fotos;
+    if (Array.isArray(d.fotosIds)) return fotos.filter((f) => !d.fotosIds.includes(f.id));
+    return fotos.filter((f) => f.data && d.data && f.data > d.data);
+  },
+
+  // Chama a IA, guarda o resultado na planta e manda o diagnóstico anterior para o histórico (p.diagnosticos, até 10)
+  async rodarDiagnostico(p, fotosIA, novas, geo) {
+    const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId), esp = this.especieDa(p);
+    const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
+    const expo = JD.sol.exposicao(geo);
+    if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
+    const ant = p.diagnostico;
+    const anterior = ant ? { data: ant.data, saude: ant.saude, resumo: ant.resumo, sinais: ant.sinais, acoes: ant.acoes } : null;
+    const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null, anterior);
+    const usadas = d._fotos || fotosIA.length;
+    delete d._uso; delete d._fotos;
+    if (ant) p.diagnosticos = [...(p.diagnosticos || []), { data: ant.data, saude: ant.saude, urgencia: ant.urgencia, resumo: ant.resumo, acoes: ant.acoes, fotos: ant.fotos }].slice(-10);
+    this.juntarFotos(p, novas, "inteira");
+    // Ids das fotos da galeria que já passaram pela IA (para avisar quando houver fotos novas)
+    const ids = new Set(fotosIA.map((f) => f.id).filter(Boolean));
+    for (const f of novas) ids.add(f.id);
+    p.saude = Math.round(d.saude);
+    p.diagnostico = { ...d, data: JD.util.hoje(), fotos: usadas, fotosIds: this.fotosDe(p).filter((f) => ids.has(f.id) || !fotosIA[0]?.id).map((f) => f.id) };
+    await JD.db.salvar("plantas", this.limpa(p));
+    await JD.db.salvar("eventos", { id: JD.util.id(), plantaId: p.id, tipo: "diagnostico", data: JD.util.hoje(), detalhe: d.resumo, geo });
+    await JD.game.ganhar("diagnostico", this.perfil);
+    await this.recarregar();
+    return p.diagnostico;
+  },
+
+  htmlDiagnostico(d, geo) {
+    const u = JD.util, li = (xs) => (xs || []).map((x) => `<li>${u.esc(x)}</li>`).join("");
+    return `<div class="card"><h3>Saúde ${d.saude}/100 · urgência ${u.esc(d.urgencia)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
+      <p class="sub">${d.fotos} foto(s) analisadas</p>
+      <p>${u.esc(d.resumo)}</p>
+      <b>Sinais</b><ul class="lista">${li(d.sinais)}</ul>
+      <b>Causas prováveis</b><ul class="lista">${li(d.causasProvaveis)}</ul>
+      <b>O que fazer</b><ul class="lista">${li(d.acoes)}</ul>
+      <p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p></div>${geo ? `<div class="card"><h3>☀️ Luz e direção</h3>${this.blocoExposicao(geo)}</div>` : ""}`;
+  },
+
+  // Último diagnóstico na ficha da planta, com os anteriores recolhidos
+  blocoDiagnostico(p) {
+    const d = p.diagnostico, u = JD.util;
+    if (!d) return "";
+    const ants = (p.diagnosticos || []).slice().reverse();
+    return `<div class="card"><h3>🩺 Último diagnóstico · ${u.dataBR(d.data)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
+      <p class="sub">Saúde ${d.saude}/100 · urgência ${u.esc(d.urgencia || "?")} · ${d.fotos || 1} foto(s)</p>
+      ${(d.acoes || []).length ? `<b>O que fazer</b><ul class="lista">${d.acoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>` : ""}
+      <details><summary>Ver sinais, causas e local</summary>
+        <b>Sinais</b><ul class="lista">${(d.sinais || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
+        <b>Causas prováveis</b><ul class="lista">${(d.causasProvaveis || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
+        ${d.localComentario ? `<p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p>` : ""}
+      </details>
+      ${ants.length ? `<details><summary>Diagnósticos anteriores (${ants.length})</summary>
+        ${ants.map((a) => `<div class="hist-diag"><b>${u.dataBR(a.data)} · saúde ${a.saude}/100</b><span class="sub">${u.esc(a.resumo || "")}</span></div>`).join("")}
+      </details>` : ""}
+    </div>`;
+  },
+
+  // Roda a IA de novo com todas as fotos da galeria (as mais recentes, até 12), reduzidas para 800 px
+  async reanalisar(id) {
+    const p = this.dados.plantas.find((x) => x.id === id);
+    const fotos = this.fotosDe(p).slice(-this.MAX_FOTOS_REANALISE);
+    if (!fotos.length) return JD.util.toast("Adicione fotos primeiro");
+    this.modal(`<h2>🔄 Reanalisar ${JD.util.esc(p.apelido)}</h2>
+      <p class="sub" id="ra-msg">Preparando ${fotos.length} foto(s)…</p><div id="ra-res"></div>
+      <div class="acoes"><button class="btn" id="ra-voltar" disabled onclick="JD.app.modalPlanta('${id}')">Voltar para a planta</button></div>`);
+    const msg = this.$("#ra-msg"), res = this.$("#ra-res"), voltar = this.$("#ra-voltar");
+    try {
+      const fotosIA = [];
+      for (const f of fotos) fotosIA.push({ id: f.id, imagem: await JD.ia.reduzirDataUrl(f.img, 800), tipo: f.tipo });
+      msg.textContent = `🔎 A IA está olhando ${fotosIA.length} foto(s)${p.diagnostico ? " e comparando com o diagnóstico anterior" : ""}…`;
+      const geo = [...fotos].reverse().find((f) => f.geo?.rumo != null)?.geo || null;
+      const d = await this.rodarDiagnostico(p, fotosIA, [], geo);
+      msg.textContent = d.fotos < fotosIA.length ? `Pronto. O servidor analisou ${d.fotos} de ${fotosIA.length} fotos (a versão nova, com até 12, entra no ar na próxima publicação).` : "Pronto. Diagnóstico atualizado; o anterior ficou no histórico.";
+      res.innerHTML = this.htmlDiagnostico(d, geo);
+    } catch (e) {
+      msg.textContent = "Falha: " + e.message;
+    }
+    voltar.disabled = false;
+  },
+
+  // ======================= CHAT COM A IA (por planta) =======================
+  // Cada mensagem é um evento { tipo: "chat", papel: "eu" | "ia", texto, fotos: [dataURL], criadoEm }:
+  // assim sincroniza com o servidor como os outros eventos e some junto se a planta for removida.
+  CHAT_MAX_FOTOS: 4,
+  mensagensChat(id) {
+    return this.dados.eventos.filter((e) => e.plantaId === id && e.tipo === "chat").sort((a, b) => (a.criadoEm || 0) - (b.criadoEm || 0));
+  },
+
+  // O que a IA precisa saber da planta (só texto; as fotos vão à parte)
+  async contextoChat(p) {
+    const esp = this.especieDa(p), c = p._calc || {}, amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
+    let f = p.ficha;
+    if (!f && esp.cient) { try { f = await JD.ia.ficha(esp.cient, esp.nome); } catch { f = null; } }
+    const semUso = (d) => { if (!d) return null; const { _uso, _fotos, fotosIds, ...resto } = d; return resto; };
+    const eventos = this.dados.eventos.filter((e) => e.plantaId === p.id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 15)
+      .map((e) => ({ data: e.data, tipo: e.tipo, detalhe: e.tipo === "foto" ? e.detalhe : String(e.detalhe || "").slice(0, 120) }));
+    const fotos = this.fotosDe(p);
+    return {
+      hoje: JD.util.hoje(), apelido: p.apelido, especie: { nome: esp.nome, cientifico: esp.cient }, cadastradaEm: p.criadoEm, vaso: p.vaso,
+      ambiente: amb ? { nome: amb.nome, tipo: amb.tipo, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : null,
+      cuidados: {
+        rega: c.regaPendente ? "nenhuma rega registrada" : { ultima: c.ultimaRega, proxima: c.proxima, intervaloDias: c.intervalo },
+        adubo: c.aduboPendente ? "nenhuma adubação registrada" : { ultimo: c.ultimoAdubo, proximo: c.proximoAdubo },
+        ultimaPoda: c.ultimaPoda || null, alertas: c.alertas || [],
+      },
+      eventosRecentes: eventos,
+      ficha: f ? { luz: f.luz, rega: f.regaComo, umidadeAr: f.umidadeAr, temperatura: `${f.temperaturaMinC} a ${f.temperaturaMaxC} °C`, adubo: f.aduboTipo, substrato: f.substrato, toxicaPets: f.toxicaPets } : null,
+      saude: p.saude, diagnosticoAtual: semUso(p.diagnostico), diagnosticosAnteriores: (p.diagnosticos || []).slice(-3),
+      fotosNaGaleria: { total: fotos.length, tipos: fotos.map((x) => x.tipo) },
+      sol: JD.sol.exposicao(p.fotoGeo),
+      clima: this.clima ? JD.clima.resumo(this.clima) : null, cidade: this.perfil.local?.cidade || null,
+    };
+  },
+
+  // Texto da IA: escapa e aceita só **negrito** e listas com "- "
+  formatarIA(texto) {
+    const linhas = JD.util.esc(texto).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").split("\n");
+    let html = "", lista = false;
+    for (const l of linhas) {
+      const item = /^\s*[-•*]\s+(.*)/.exec(l);
+      if (item) { if (!lista) { html += "<ul>"; lista = true; } html += `<li>${item[1]}</li>`; continue; }
+      if (lista) { html += "</ul>"; lista = false; }
+      if (l.trim()) html += `<p>${l}</p>`;
+    }
+    return html + (lista ? "</ul>" : "");
+  },
+
+  htmlMensagem(m) {
+    const fotos = (m.fotos || []).map((img) => `<img src="${img}" alt="foto enviada">`).join("");
+    const corpo = m.papel === "ia" ? this.formatarIA(m.texto || "") : (m.texto ? `<p>${JD.util.esc(m.texto)}</p>` : "");
+    return `<div class="msg ${m.papel === "ia" ? "ia" : "eu"}">${fotos ? `<div class="msg-fotos">${fotos}</div>` : ""}${corpo}
+      ${m.demo ? '<span class="tag">demo</span>' : ""}</div>`;
+  },
+
+  modalChat(id) {
+    const p = this.dados.plantas.find((x) => x.id === id), u = JD.util;
+    let anexos = [], enviando = false;
+    this.modal(`
+      <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">💬 ${u.esc(p.apelido)}</h2>
+        <p class="sub">Pergunte o que quiser sobre ela. A IA conhece a espécie, o ambiente, os cuidados e os diagnósticos.</p></div></div>
+      <div class="chat" id="ch-lista" aria-live="polite"></div>
+      <div class="ch-anexos" id="ch-anexos"></div>
+      <label class="ch-galeria"><input type="checkbox" id="ch-gal"> Guardar as fotos enviadas também na galeria da planta</label>
+      <div class="ch-caixa">
+        <label class="btn sec ch-foto" aria-label="Anexar fotos">📷<input type="file" accept="image/*" multiple id="ch-arq"></label>
+        <textarea id="ch-texto" rows="1" placeholder="Escreva sua dúvida…" aria-label="Mensagem"></textarea>
+        <button class="btn ch-enviar" id="ch-enviar" aria-label="Enviar">➤</button>
+      </div>
+      <div class="acoes"><button class="btn sec mini" id="ch-limpar">🗑️ Limpar conversa</button><button class="btn mini" onclick="JD.app.modalPlanta('${id}')">Voltar para a planta</button></div>
+    `);
+    const lista = this.$("#ch-lista"), texto = this.$("#ch-texto"), botao = this.$("#ch-enviar");
+
+    const desenhar = (extra = "") => {
+      const msgs = this.mensagensChat(id);
+      lista.innerHTML = (msgs.length ? msgs.map((m) => this.htmlMensagem(m)).join("")
+        : `<div class="msg ia"><p>Oi! Sou a IA do Jardim. Me conte o que está acontecendo com a ${u.esc(p.apelido)} ou mande fotos (até ${this.CHAT_MAX_FOTOS} por mensagem) que eu olho com você.</p></div>`) + extra;
+      lista.scrollTop = lista.scrollHeight;
+    };
+    const desenharAnexos = () => {
+      this.$("#ch-anexos").innerHTML = anexos.map((a, i) => `<div class="ch-mfoto"><img src="${a.img}" alt=""><button type="button" class="ch-x" data-i="${i}" aria-label="Tirar esta foto"><i>✕</i></button></div>`).join("");
+      this.$("#ch-anexos").querySelectorAll(".ch-x").forEach((b) => (b.onclick = () => { anexos.splice(+b.dataset.i, 1); desenharAnexos(); }));
+    };
+    desenhar();
+
+    // Caixa de texto cresce até 4 linhas
+    texto.addEventListener("input", () => { texto.style.height = "auto"; texto.style.height = Math.min(texto.scrollHeight, 120) + "px"; });
+
+    this.$("#ch-arq").addEventListener("change", async (ev) => {
+      const arqs = [...ev.target.files];
+      ev.target.value = "";
+      const vagas = this.CHAT_MAX_FOTOS - anexos.length;
+      if (arqs.length > vagas) u.toast(`Até ${this.CHAT_MAX_FOTOS} fotos por mensagem`);
+      for (const a of arqs.slice(0, Math.max(0, vagas))) {
+        try {
+          const img = await JD.ia.reduzirImagem(a);
+          const geo = await JD.sensores.daFoto(a, null, this.perfil.local).catch(() => null);
+          anexos.push({ img, geo });
+        } catch { u.toast("Não consegui abrir uma das fotos"); }
+      }
+      desenharAnexos();
+    });
+
+    // Manda a conversa para a IA. A mensagem da pessoa já está salva; se falhar, dá para tentar de novo.
+    const perguntar = async () => {
+      enviando = true; botao.disabled = true;
+      desenhar(`<div class="msg ia digitando"><p>Pensando…</p></div>`);
+      try {
+        const msgs = this.mensagensChat(id).slice(-16), ultima = msgs[msgs.length - 1];
+        const mensagens = [];
+        for (const m of msgs) {
+          const imagens = [];
+          if (m === ultima) for (const img of (m.fotos || []).slice(0, this.CHAT_MAX_FOTOS)) imagens.push(await JD.ia.reduzirDataUrl(img, 800));
+          else for (const _ of m.fotos || []) imagens.push(""); // só a contagem: o servidor avisa que já foram vistas
+          mensagens.push({ papel: m.papel, texto: m.texto || "", imagens });
+        }
+        const fotosPlanta = [];
+        for (const f of this.fotosDe(p).slice(-3).reverse()) fotosPlanta.push({ imagem: await JD.ia.reduzirDataUrl(f.img, 512), tipo: f.tipo });
+        const r = await JD.ia.conversar(await this.contextoChat(p), mensagens, fotosPlanta);
+        await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo: "chat", papel: "ia", texto: r.texto + (r.cortada ? "\n(resposta cortada; peça para continuar)" : ""), demo: !!r.demo, data: u.hoje(), criadoEm: Date.now() });
+        await this.recarregar();
+        desenhar();
+      } catch (e) {
+        const semRota = /rota desconhecida/.test(e.message);
+        desenhar(`<div class="msg ia erro"><p>${semRota ? "O servidor ainda não tem o chat. Ele passa a funcionar quando a versão nova do servidor for publicada no Supabase." : "Não consegui responder: " + u.esc(e.message)}</p>
+          <button class="btn mini sec" id="ch-de-novo">Tentar de novo</button></div>`);
+        const b = this.$("#ch-de-novo"); if (b) b.onclick = () => perguntar();
+      } finally { enviando = false; botao.disabled = false; }
+    };
+
+    botao.onclick = async () => {
+      if (enviando) return;
+      const t = texto.value.trim();
+      if (!t && !anexos.length) return texto.focus();
+      const msg = { id: u.id(), plantaId: id, tipo: "chat", papel: "eu", texto: t.slice(0, 2000), fotos: anexos.map((a) => a.img), data: u.hoje(), criadoEm: Date.now() };
+      if (anexos.some((a) => a.geo)) msg.geo = anexos.find((a) => a.geo).geo;
+      botao.disabled = true;
+      try {
+        await JD.db.salvar("eventos", msg);
+        if (anexos.length && this.$("#ch-gal").checked) {
+          const novas = anexos.map((a) => ({ id: u.id(), img: a.img, tipo: "outra", geo: a.geo || null, data: u.hoje() }));
+          this.juntarFotos(p, novas, "inteira");
+          await JD.db.salvar("plantas", this.limpa(p));
+        }
+        await this.recarregar();
+      } catch (e) { botao.disabled = false; return u.toast("Não consegui salvar a mensagem: " + e.message); }
+      texto.value = ""; texto.style.height = ""; anexos = []; desenharAnexos();
+      perguntar();
+    };
+    texto.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.shiftKey && !("ontouchstart" in window)) { ev.preventDefault(); botao.click(); } });
+
+    this.$("#ch-limpar").onclick = async () => {
+      const msgs = this.mensagensChat(id);
+      if (!msgs.length || !confirm("Apagar toda a conversa desta planta?")) return;
+      for (const m of msgs) await JD.db.apagar("eventos", m.id);
+      await this.recarregar(); desenhar();
     };
   },
 

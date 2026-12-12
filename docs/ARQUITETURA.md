@@ -8,6 +8,7 @@
  │                             │ ◀──────────────── │ /diagnostico     │──▶ Claude Haiku 5.5
  │ IndexedDB: plantas,         │     JSON          │ /adubo           │──▶ Claude Haiku 5.5
  │ ambientes, eventos, fotos   │                   │ /ambiente        │──▶ Claude Haiku 5.5
+ │                             │                   │ /chat            │──▶ Claude Haiku 5.5
  │                             │                   └──────────────────┘
  │ clima.js ──────────────────────────────────────────────────────────────▶ Open-Meteo (direto)
  └─────────────────────────────┘
@@ -18,8 +19,8 @@
 | Store | Campos principais |
 |---|---|
 | `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA, fotos[], fotoGeo, modelo {peDireitoM, janelas[], objetos[]} |
-| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotos[], fotoGeo |
-| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca), data, detalhe, geo (fotos e diagnósticos) |
+| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotos[], fotoGeo, diagnostico {saude, resumo, sinais, causasProvaveis, acoes, data, fotos, fotosIds}, diagnosticos[] (anteriores, até 10) |
+| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca, chat), data, detalhe, geo (fotos e diagnósticos). No `chat`: papel (eu/ia), texto, fotos[], criadoEm (ordem da conversa) |
 | `adubos` | id, nome, npk, tipo (químico/orgânico), dose, foto |
 | `perfil` | xp, nivel, sequencia, conquistas, local {lat, lon, cidade}, workerUrl |
 | `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes) |

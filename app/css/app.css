@@ -118,3 +118,32 @@ label input,label select,label textarea{font-size:16px}
 button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 .pill{white-space:nowrap}
 #pill-nuvem{padding:4px 8px;cursor:pointer}
+
+/* Diagnóstico na ficha e chat com a IA por planta */
+.hist-diag{padding:8px 0;border-top:1px solid var(--line)}
+.hist-diag b{display:block;font-size:13.5px}.hist-diag .sub{display:block}
+.chat{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;
+  height:calc(88dvh - 330px);min-height:220px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.msg{max-width:86%;padding:8px 12px;border-radius:16px;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
+.msg p{margin:0 0 6px}.msg p:last-child{margin-bottom:0}
+.msg ul{margin:4px 0 6px;padding-left:18px}
+.msg.eu{align-self:flex-end;background:var(--acc-soft);border:1px solid var(--line2);border-bottom-right-radius:6px}
+.msg.ia{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.digitando{color:var(--dim);font-style:italic}
+.msg.erro{border-color:rgba(255,138,101,.5)}.msg.erro .btn{margin-top:6px}
+.msg-fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.msg-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.msg-fotos img:only-child{grid-column:span 2;aspect-ratio:auto;max-height:220px}
+.ch-anexos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ch-anexos:empty{display:none}
+.ch-mfoto{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--line2)}
+.ch-mfoto img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-x{position:absolute;top:0;right:0;width:44px;height:44px;background:none;border:0;padding:0;display:flex;justify-content:flex-end;align-items:flex-start}
+.ch-x i{font-style:normal;font-size:12px;line-height:20px;width:20px;height:20px;margin:2px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;text-align:center}
+.ch-galeria{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:6px;min-height:44px}
+.ch-galeria input{width:20px;min-height:20px;height:20px;margin:0;flex:none}
+.ch-caixa{display:flex;gap:6px;align-items:flex-end;margin-top:4px}
+.ch-caixa textarea{flex:1;margin:0;resize:none;max-height:120px;line-height:1.4}
+.ch-foto{position:relative;overflow:hidden;width:44px;padding:0;font-size:18px;margin:0;color:var(--tx);flex:none}
+.ch-foto input{position:absolute;inset:0;opacity:0;width:100%;min-height:0;margin:0;padding:0;cursor:pointer}
+.ch-enviar{width:48px;padding:0;font-size:18px;flex:none}
