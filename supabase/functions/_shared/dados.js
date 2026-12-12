@@ -9,6 +9,8 @@
 //   conta/opcoes    {}                 → { google, confirmarEmail, auth }   (o que a tela de login deve mostrar)
 //   conta/criar     { email, senha, voltar } → { sessao } ou { confirmar: true }   (limite de contas: MAX_CONTAS)
 //   conta/reenviar  { email, voltar }  → { ok }       (manda de novo o e-mail de confirmação)
+//   conta/recuperar { email, voltar }  → { ok }       (manda o e-mail com o link para criar outra senha)
+//   conta/nova-senha { senha, atual } + Authorization → { ok }   (grava a senha nova; pede a atual, menos para quem veio do link do e-mail)
 //   conta/sessao    {} + Authorization → { uid, email }   (confere a sessão que voltou do Google ou do link do e-mail)
 //   conta/entrar    { email, senha }   → { sessao }
 //   conta/renovar   { refresh }        → { sessao }
@@ -49,6 +51,14 @@ function validarCredenciais(c) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ErroHttp(400, "e-mail inválido");
   if (senha.length < 8) throw new ErroHttp(400, "a senha precisa de pelo menos 8 caracteres");
   return { email, senha };
+}
+
+// A sessão nasceu de um link mandado por e-mail (recuperação de senha)? O token já foi conferido pelo Auth antes.
+function veioDoEmail(token) {
+  try {
+    const p = JSON.parse(atob(String(token).split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return (p.amr || []).some((m) => ["recovery", "otp", "magiclink", "invite"].includes(String(m?.method || m)));
+  } catch { return false; }
 }
 
 const confirmaEmail = (env) => String(env.CONFIRMAR_EMAIL || "").trim().toLowerCase() === "sim";
@@ -339,6 +349,30 @@ export function criarRotasDados(createClient, libPush) {
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ErroHttp(400, "e-mail inválido");
       const { error } = await publico(env).auth.resend({ type: "signup", email, options: { emailRedirectTo: enderecoDeVolta(request, corpo) } });
       if (error) throw new ErroHttp(/rate|seconds/i.test(error.message) ? 429 : 400, /rate|seconds/i.test(error.message) ? "aguarde um minuto antes de pedir outro e-mail" : error.message);
+      return { ok: true };
+    },
+    "conta/recuperar": async (corpo, request, env) => {
+      const email = String(corpo.email || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ErroHttp(400, "e-mail inválido");
+      const { error } = await publico(env).auth.resetPasswordForEmail(email, { redirectTo: enderecoDeVolta(request, corpo) });
+      if (error && /rate|seconds/i.test(error.message)) throw new ErroHttp(429, "aguarde um minuto antes de pedir outro e-mail");
+      if (error) console.warn("conta/recuperar:", error.message);
+      return { ok: true }; // a mesma resposta com ou sem conta, para não revelar quem tem cadastro
+    },
+    "conta/nova-senha": async (corpo, request, env) => {
+      const u = await usuarioDo(request, env), senha = String(corpo.senha || "");
+      const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+      if (senha.length < 8) throw new ErroHttp(400, "a senha precisa de pelo menos 8 caracteres");
+      // Quem não veio do link do e-mail prova que é o dono com a senha atual (celular destravado não basta).
+      if (!veioDoEmail(token)) {
+        const atual = String(corpo.atual || "");
+        if (!atual) throw new ErroHttp(400, "informe a senha atual");
+        const { error: errada } = await publico(env).auth.signInWithPassword({ email: u.email, password: atual });
+        if (errada) throw new ErroHttp(400, "senha atual incorreta");
+      }
+      const { error } = await admin(env).auth.admin.updateUserById(u.id, { password: senha });
+      if (error) throw new ErroHttp(400, /weak|short|least/i.test(error.message) ? "escolha uma senha mais forte" : error.message);
+      try { await admin(env).auth.admin.signOut(token, "others"); } catch {} // os outros aparelhos entram de novo com a senha nova
       return { ok: true };
     },
     "conta/sessao": async (_corpo, request, env) => { const u = await usuarioDo(request, env); return { uid: u.id, email: u.email }; },
