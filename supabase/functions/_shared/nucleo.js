@@ -161,6 +161,10 @@ const PROMPTS = {
   diagnostico: (b) =>
     `Você é agrônomo. Avalie a saúde desta planta pelas fotos (podem ser várias: planta inteira, folhas de perto, local e iluminação). ` +
     `Use os detalhes das folhas para sinais de praga, doença ou falta de nutriente, e as fotos do local para julgar luz e exposição.\n` +
+    `Cada foto pode vir com o horário e a luz natural daquela hora. Foto tirada à noite ou no crepúsculo está com luz artificial ou flash: ` +
+    `não conclua que o local tem pouca luz por ela, nem julgue a cor das folhas pelo tom da lâmpada. Nesse caso avalie a luz pela posição da planta ` +
+    `(ambiente.posicaoDaPlanta: distância até a janela ou fonte, nível estimado; orientação; solDiretoEstimado) e, se todas as fotos do local forem noturnas, ` +
+    `diga em localComentario que a luz foi estimada por esses dados e não pela foto.\n` +
     `Planta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
     (b.anterior ? `Diagnóstico anterior desta mesma planta (compare e diga no resumo se melhorou, piorou ou ficou igual): ${JSON.stringify(b.anterior).slice(0, 1500)}\n` : "") +
     `Diga se o local é adequado para a espécie (luz, vento, sol direto). Ações práticas e curtas, em português do Brasil.`,
@@ -180,6 +184,7 @@ const PROMPTS = {
 };
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
+const LUZ_FOTO = { dia: "com luz do dia", "crepúsculo": "no crepúsculo (pouca luz natural, provável luz artificial)", noite: "à noite (luz artificial ou flash)" };
 const MAX_IMAGENS = { diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
 
 async function perguntarClaude(env, tipo, corpo) {
@@ -190,7 +195,10 @@ async function perguntarClaude(env, tipo, corpo) {
     : corpo.imagem ? [{ imagem: corpo.imagem }] : [];
   imagens.forEach((f, i) => {
     const { mediaType, base64 } = separarDataUrl(f.imagem);
-    if (imagens.length > 1) conteudo.push({ type: "text", text: `Foto ${i + 1}${f.tipo ? ` (${ROTULO_FOTO[f.tipo] || String(f.tipo).slice(0, 40)})` : ""}:` });
+    // Horário e luz natural da foto (o app calcula pela posição do sol): à noite a foto está com luz artificial
+    const quando = f.hora ? `tirada às ${String(f.hora).slice(0, 5)}${f.luzNatural ? `, ${LUZ_FOTO[f.luzNatural] || String(f.luzNatural).slice(0, 20)}` : ""}` : "";
+    const rotulo = [f.tipo ? ROTULO_FOTO[f.tipo] || String(f.tipo).slice(0, 40) : "", quando].filter(Boolean).join(" · ");
+    if (imagens.length > 1 || quando) conteudo.push({ type: "text", text: `Foto ${i + 1}${rotulo ? ` (${rotulo})` : ""}:` });
     conteudo.push({ type: "image", source: { type: "base64", media_type: mediaType, data: base64 } });
   });
   conteudo.push({ type: "text", text: PROMPTS[tipo](corpo) });

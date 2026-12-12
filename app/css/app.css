@@ -210,6 +210,10 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 @keyframes giro{to{transform:rotate(360deg)}}
 @keyframes ia-brilho{from{background-position:100% 0}to{background-position:-100% 0}}
 @media (prefers-reduced-motion:reduce){.giro,.campo-ia.ia-carregando .ia-sobre{animation-duration:3s}}
+/* Diagnóstico rodando em segundo plano (lista e ficha da planta) */
+.tag.diag-on{color:var(--acc-tx);border-color:var(--acc)}
+.card.diag-on{border-color:var(--acc)}
+.card.diag-on b .giro{margin-right:6px}
 /* Campo Espécie com busca: lista no fluxo da página (não corta dentro da janela) e palpites da foto em botões */
 .esp-lista{margin-top:6px;max-height:min(340px,48vh);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line2);border-radius:12px;background:var(--bg)}
 .esp-lista[hidden]{display:none}

@@ -13,6 +13,7 @@
 - [x] Diagnóstico com as fotos já enviadas, escolhidas na tela, mais as novas opcionais (até 12) (12/12/2026).
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
+- [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
 - [x] Catálogo de ~300 espécies com busca tolerante, identificação com candidatos (Pl@ntNet + IA quando há dúvida) e edição dos dados da planta (12/12/2026).
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
