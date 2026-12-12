@@ -12,7 +12,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 
 | Área | Situação |
 |---|---|
-| PWA instalável no celular (abre offline) | ✅ (atualiza sozinho; versão em Ajustes) |
+| PWA instalável no celular (abre offline) | ✅ (atualiza sozinho; versão em Ajustes; ficha da planta abre na hora, com miniaturas nas listas) |
 | Logo e ícones para tela inicial (iPhone, Android) e favicon | ✅ |
 | Cadastro de plantas por foto, com ficha técnica | ✅ (IA real via Supabase; modo demo como reserva; botão "Nova" flutuante na lista) |
 | Ambientes (cômodos/varanda) com luz, orientação e dimensões | ✅ |

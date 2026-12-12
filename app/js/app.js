@@ -11,8 +11,13 @@ JD.app = {
     document.getElementById("btn-ajustes").addEventListener("click", () => this.modalAjustes());
     this.ligarArrasto();
     this.ligarAtualizacao();
-    await this.recarregar();
+    await Promise.all([this.recarregar(), JD.mini.carregar()]);
     this.ir("hoje");
+    // Em segundo plano, depois que a tela aparece: miniaturas das fotos e fichas técnicas que faltam no aparelho
+    setTimeout(() => {
+      JD.mini.preparar([...this.dados.plantas, ...this.dados.ambientes].flatMap((o) => [o.foto, ...(o.fotos || []).map((f) => f.img)]).filter(Boolean));
+      this.aquecerFichas().catch(() => {});
+    }, 1500);
     if (!this.perfil.local) this.tentarLocal();
     // Diagnósticos que ficaram pela metade (app fechado ou sem rede) retomam sozinhos
     this.processarDiagnosticos();
@@ -131,7 +136,7 @@ JD.app = {
   },
 
   thumb(p) {
-    return p.foto ? `<img class="thumb" src="${p.foto}" alt="">` : `<div class="thumb">${this.especieDa(p).emoji}</div>`;
+    return p.foto ? `<img class="thumb" ${JD.mini.attrs(p.foto)} alt="">` : `<div class="thumb">${this.especieDa(p).emoji}</div>`;
   },
 
   // ======================= PLANTAS =======================
@@ -429,7 +434,7 @@ JD.app = {
     if (!fotos.length) return `<p class="sub">Nenhuma foto ainda.</p>`;
     const rot = Object.fromEntries([...this.TIPOS_FOTO_PLANTA, ...this.TIPOS_FOTO_AMBIENTE].map(([t, r]) => [t, r]));
     return `<div class="galeria">${fotos.slice().reverse().map((f) => `<button class="gfoto" onclick="JD.app.verFoto('${dono}','${f.id}')">
-      <img src="${f.img}" alt=""><span>${rot[f.tipo] || "📷"}${f.geo?.rumo != null ? " · 🧭" + JD.sol.ponto8(f.geo.rumo) : ""}</span></button>`).join("")}</div>`;
+      <img ${JD.mini.attrs(f.img)} alt=""><span>${rot[f.tipo] || "📷"}${f.geo?.rumo != null ? " · 🧭" + JD.sol.ponto8(f.geo.rumo) : ""}</span></button>`).join("")}</div>`;
   },
 
   // dono = "p:<id>" (planta) ou "a:<id>" (ambiente)
@@ -816,12 +821,57 @@ JD.app = {
     };
   },
 
-  async modalPlanta(id) {
+  // Ficha técnica da espécie: a da própria planta, a do cache do aparelho ou a da IA (pedida uma vez por espécie).
+  // Lembra a promessa em memória para não repetir o pedido enquanto ele anda. Nunca espera mais que `limiteMs`.
+  fichaDa(p, limiteMs = 25000) {
+    if (p.ficha) return Promise.resolve(p.ficha);
+    const esp = this.especieDa(p);
+    if (!esp.cient) return Promise.resolve(null);
+    const k = esp.cient.toLowerCase(), memo = (this._fichas = this._fichas || new Map());
+    if (!memo.has(k)) {
+      const prom = JD.ia.ficha(esp.cient, esp.nome).catch(() => null);
+      memo.set(k, prom);
+      prom.then((f) => { if (!f || f.demo) memo.delete(k); }); // falhou ou é demo: pode tentar de novo depois
+    }
+    return Promise.race([memo.get(k), new Promise((ok) => setTimeout(() => ok(null), limiteMs))]);
+  },
+
+  // Fichas que ainda não estão no aparelho são buscadas em segundo plano, uma por vez, depois que o app abre.
+  // Assim a ficha já aparece completa quando a planta é aberta (cada espécie custa uma chamada, uma vez só).
+  async aquecerFichas() {
+    if (JD.ia.demo() || !navigator.onLine) return;
+    const vistos = new Set();
+    for (const p of this.dados.plantas) {
+      const esp = this.especieDa(p);
+      if (p.ficha || !esp.cient || vistos.has(esp.cient)) continue;
+      vistos.add(esp.cient);
+      if (await JD.db.pegar("cacheFichas", esp.cient.toLowerCase()).catch(() => null)) continue;
+      await this.fichaDa(p, 60000);
+    }
+  },
+
+  htmlFicha(f, p, amb, luzP) {
+    const u = JD.util;
+    return `<h3 style="margin-top:16px">Ficha técnica ${f?.demo ? '<span class="tag">demo</span>' : ""}</h3>
+      ${f ? `<ul class="lista">
+        <li><b>Luz:</b> ${u.esc(f.luz)}${luzP ? ` · local atual: ${u.esc(luzP.nivel)} (a ${u.metros(luzP.distanciaM)} ${luzP.fonte.de}${amb ? ", " + u.esc(amb.nome) : ""})` : amb ? ` · local atual: ${u.esc(amb.luz || "?")}` : ""}</li>
+        <li><b>Rega:</b> ${u.esc(f.regaComo)}</li>
+        <li><b>Umidade do ar:</b> ${u.esc(f.umidadeAr)} · <b>Temperatura:</b> ${f.temperaturaMinC} a ${f.temperaturaMaxC} °C</li>
+        <li><b>Adubo:</b> ${u.esc(f.aduboTipo)} · a cada ${f.aduboIntervaloDias} dias</li>
+        <li><b>Substrato:</b> ${u.esc(f.substrato)}</li>
+        <li><b>Tóxica para pets:</b> ${f.toxicaPets ? "sim ⚠️" : "não"}</li>
+        ${(f.cuidadosEspeciais || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}
+        ${(f.problemasComuns || []).map((x) => `<li>🔎 ${u.esc(x)}</li>`).join("")}
+      </ul>` : `<p class="sub">Ficha indisponível no momento (sem conexão ou servidor fora). Ela aparece aqui quando a conexão voltar.</p>`}`;
+  },
+
+  // Abre na hora: tudo o que já está no aparelho entra direto; a ficha técnica, se ainda não estiver guardada,
+  // chega depois sem segurar a janela (antes a janela só abria quando a IA respondia, vários segundos).
+  modalPlanta(id) {
     const u = JD.util, p = this.dados.plantas.find((x) => x.id === id);
+    if (!p) return;
     const esp = this.especieDa(p), c = p._calc || {};
     const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
-    let f = p.ficha;
-    if (!f && esp.cient) { try { f = await JD.ia.ficha(esp.cient, esp.nome); } catch { f = null; } }
     const hist = this.dados.eventos.filter((e) => e.plantaId === id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 12);
     const nChat = this.mensagensChat(id).length;
     const fotosNovas = this.fotosSemDiagnostico(p);
@@ -860,17 +910,8 @@ JD.app = {
       <h3 style="margin-top:16px">📸 Fotos (${fotos.length})</h3>
       ${this.galeria(fotos, "p:" + id)}
 
-      <h3 style="margin-top:16px">Ficha técnica ${f?.demo ? '<span class="tag">demo</span>' : ""}</h3>
-      ${f ? `<ul class="lista">
-        <li><b>Luz:</b> ${u.esc(f.luz)}${luzP ? ` · local atual: ${u.esc(luzP.nivel)} (a ${u.metros(luzP.distanciaM)} ${luzP.fonte.de}${amb ? ", " + u.esc(amb.nome) : ""})` : amb ? ` · local atual: ${u.esc(amb.luz || "?")}` : ""}</li>
-        <li><b>Rega:</b> ${u.esc(f.regaComo)}</li>
-        <li><b>Umidade do ar:</b> ${u.esc(f.umidadeAr)} · <b>Temperatura:</b> ${f.temperaturaMinC} a ${f.temperaturaMaxC} °C</li>
-        <li><b>Adubo:</b> ${u.esc(f.aduboTipo)} · a cada ${f.aduboIntervaloDias} dias</li>
-        <li><b>Substrato:</b> ${u.esc(f.substrato)}</li>
-        <li><b>Tóxica para pets:</b> ${f.toxicaPets ? "sim ⚠️" : "não"}</li>
-        ${(f.cuidadosEspeciais || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}
-        ${(f.problemasComuns || []).map((x) => `<li>🔎 ${u.esc(x)}</li>`).join("")}
-      </ul>` : `<p class="sub">Ficha indisponível offline.</p>`}
+      <div id="pl-ficha" data-planta="${id}">${p.ficha || !esp.cient ? this.htmlFicha(p.ficha, p, amb, luzP)
+        : `<h3 style="margin-top:16px">Ficha técnica</h3><p class="sub carregando">Carregando a ficha técnica…</p>`}</div>
 
       <h3 style="margin-top:16px">☀️ Luz onde ela está</h3>
       ${luzP ? `<p class="sub" id="pl-luz-resumo">${this.textoLuzPlanta(luzP)}</p>` : `<p class="sub" id="pl-luz-resumo">Informe abaixo a distância até a janela ou a fonte de luz para o app estimar a luz que chega nela.</p>`}
@@ -886,6 +927,10 @@ JD.app = {
       <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn sec" onclick="JD.app.modalEditarPlanta('${id}')">✏️ Editar dados</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
     this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
+    if (!p.ficha && esp.cient) this.fichaDa(p).then((f) => {
+      const alvo = this.$("#pl-ficha");
+      if (alvo && alvo.dataset.planta === id && this.$("#modal").open) alvo.innerHTML = this.htmlFicha(f, p, amb, luzP);
+    });
     this.$("#pl-amb").onchange = async (ev) => {
       p.ambienteId = ev.target.value || null; delete p.pos;
       await JD.db.salvar("plantas", this.limpa(p));
@@ -1017,7 +1062,7 @@ JD.app = {
       ${guardadas.length ? `<p class="sub">A IA usa as fotos que você já enviou. Toque numa foto para tirar ou pôr de volta. Fotos novas são opcionais e se somam a estas (até ${MAX} no total).</p>
         <h3 style="margin-top:12px">📸 Fotos já salvas</h3>
         <div class="dg-salvas">${guardadas.map((f) => `<button type="button" class="dg-salva on" data-id="${f.id}" aria-pressed="true">
-          <img src="${f.img}" alt=""><span>${rot[f.tipo] || "📷"}</span><i aria-hidden="true">✓</i></button>`).join("")}</div>`
+          <img ${JD.mini.attrs(f.img)} alt=""><span>${rot[f.tipo] || "📷"}</span><i aria-hidden="true">✓</i></button>`).join("")}</div>`
         : `<p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz.</p>`}
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button>
         <button class="btn" id="dg-ok" disabled>🔎 Analisar</button></div>
@@ -1274,8 +1319,7 @@ JD.app = {
   // O que a IA precisa saber da planta (só texto; as fotos vão à parte)
   async contextoChat(p) {
     const esp = this.especieDa(p), c = p._calc || {}, amb = this.dados.ambientes.find((a) => a.id === p.ambienteId);
-    let f = p.ficha;
-    if (!f && esp.cient) { try { f = await JD.ia.ficha(esp.cient, esp.nome); } catch { f = null; } }
+    const f = await this.fichaDa(p, 8000); // sem ficha em 8 s, a conversa segue sem ela
     const semUso = (d) => { if (!d) return null; const { _uso, _fotos, fotosIds, ...resto } = d; return resto; };
     const eventos = this.dados.eventos.filter((e) => e.plantaId === p.id && e.tipo !== "chat").sort((a, b) => (a.data < b.data ? 1 : -1)).slice(0, 15)
       .map((e) => ({ data: e.data, tipo: e.tipo, detalhe: e.tipo === "foto" ? e.detalhe : String(e.detalhe || "").slice(0, 120) }));
