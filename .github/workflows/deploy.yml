@@ -63,6 +63,8 @@ jobs:
       - uses: supabase/setup-cli@v1
         with:
           version: latest
+          # Autentica a consulta da versão mais nova: sem isso o GitHub limita e o job falha
+          github-token: ${{ github.token }}
       - name: Cadastrar as chaves como secrets da função
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
