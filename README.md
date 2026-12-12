@@ -34,6 +34,8 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Supabase não pausa por falta de uso (consulta automática 2x por semana pelo GitHub Actions) | ✅ |
 | Cadastro de planta sem rolagem lateral no iPhone e Salvar com aviso de erro e nova tentativa | ✅ |
 | Distância da planta até a janela ou fonte de luz: estima a luz e o sol direto que chegam nela e entra na rega, nos alertas e no diagnóstico | ✅ |
+| Jardim 3D como planta da casa: cômodos encostados com paredes, portas e janelas, pisos por tipo de cômodo, móveis e sol pela hora | ✅ |
+| Miniaturas 3D por espécie (costela-de-adão recortada, espada listrada, jiboia pendente, orquídea com haste…) e vaso pelo material e diâmetro | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
@@ -57,7 +59,11 @@ app/            PWA (HTML + JS puro, sem build — abre direto no navegador)
   js/rega.js        motor de rega e adubação
   js/ia.js          chamadas ao Worker (identificar, diagnosticar, ler adubo, analisar ambiente)
   js/sync.js        conta e sincronização com o servidor (fotos enviadas uma vez, pelo hash)
-  js/jardim3d.js    cena 3D (Three.js)
+  js/casa.js        planta da casa: encaixe dos cômodos, portas, paredes, janelas e norte
+  js/texturas.js    texturas desenhadas no aparelho (pisos, terra, barro, folhas, flores)
+  js/moveis.js      móveis montados em peças (sofá, cama, mesa, estante, bancada…)
+  js/plantas3d.js   miniaturas por espécie e vasos
+  js/jardim3d.js    cena 3D (Three.js): luz, sombras, câmera, gestos e modos
   js/gamificacao.js XP, níveis, conquistas
   js/app.js         telas e navegação
 supabase/       Edge Function "ia" (servidor principal) e o núcleo compartilhado em functions/_shared
