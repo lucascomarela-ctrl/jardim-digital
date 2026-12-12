@@ -7,6 +7,7 @@ Pesquisa feita em 02/12/2026. Preços em dólar, conferir nas páginas oficiais 
 | Tarefa | Ferramenta | Custo |
 |---|---|---|
 | Qual é a espécie? | **Pl@ntNet API** | Grátis até 500 identificações/dia. Acima disso, plano Pro (~€1.000/ano por 200 mil) |
+| Pl@ntNet em dúvida (< 60%) | **Claude Haiku 5.5** com até 4 fotos | Só nesses casos; confere as fotos e devolve até 4 candidatos |
 | Ficha técnica, diagnóstico de saúde, local adequado, leitura do rótulo do adubo, análise do ambiente | **Claude Haiku 5.5** (visão) | US$ 0,10 / milhão de tokens de entrada, US$ 0,50 / milhão de saída |
 | Clima, previsão, chuva, evapotranspiração | **Open-Meteo** | Grátis, sem chave (uso não comercial; plano pago se virar produto) |
 | Localização ↔ cidade | Geolocalização do navegador + geocoding Open-Meteo / Nominatim | Grátis |
