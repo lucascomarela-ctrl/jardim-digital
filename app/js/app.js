@@ -1203,55 +1203,56 @@ JD.app = {
     const nChat = this.mensagensChat(id).length;
     const fotosNovas = this.fotosSemDiagnostico(p);
     const icone = { rega: "💧", adubo: "🧪", poda: "✂️", replantio: "🪴", foto: "📷", diagnostico: "🩺", mudanca: "📍", cuidado: "✅", adiada: "⏭️" };
-    const feito = { rega: "Reguei", adubo: "Adubei", poda: "Podei", replantio: "Replantei" };
     const luzP = JD.sol.naPlanta(p, amb, this.perfil.local);
     const fotos = this.fotosDe(p);
+    const resumoLuz = [amb?.nome, luzP ? `${luzP.nivel}, a ${u.metros(luzP.distanciaM)} ${luzP.fonte.de}` : amb?.luz].filter(Boolean).join(" · ") || "informar";
+    const tileCuidado = (tipo) => {
+      const rega = tipo === "rega", pend = rega ? c.regaPendente : c.aduboPendente;
+      return `<div class="tile tile-cuidado"><span>${rega ? "Próxima rega" : "Próximo adubo"}</span>
+        <b>${rega ? "💧" : "🧪"} ${pend ? "sem registro" : u.dataBR(rega ? c.proxima : c.proximoAdubo)}</b>
+        <small>${pend ? "toque abaixo quando fizer" : rega ? `última ${u.dataBR(c.ultimaRega)} · a cada ~${c.intervalo} dias${c.adiadaPorChuva ? " · adiada pela chuva" : ""}`
+          : `último ${u.dataBR(c.ultimoAdubo)} · a cada ~${c.intAdubo} dias${c.crescendo ? "" : " (inverno)"}`}</small>
+        <button class="btn mini ${rega ? "" : "sec"}" onclick="JD.app.registrar('${id}','${tipo}')">${rega ? "💧 Reguei" : "🧪 Adubei"}</button></div>`;
+    };
     this.modal(`
       <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">${u.esc(p.apelido)}</h2>
         <p class="sub">${u.esc(esp.nome || "")} · <i>${u.esc(esp.cient || "")}</i></p></div><button class="btn mini sec" style="flex:none" onclick="JD.app.modalEditarPlanta('${id}')" aria-label="Editar dados da planta">✏️ Editar</button></div>
       <div class="saude"><i style="width:${p.saude ?? 80}%;background:${u.corSaude(p.saude ?? 80)}"></i></div>
-      <p class="sub">Saúde ${p.saude ?? 80}/100 ${p.diagnostico ? "· " + u.esc(p.diagnostico.resumo) : ""}</p>
-
-      <div class="grade2" style="margin-top:10px">
-        <div class="tile"><span>Próxima rega</span><b>💧 ${c.regaPendente ? "pendente" : u.dataBR(c.proxima)}</b>
-          <small>${c.regaPendente ? "nenhuma rega registrada" : `última ${u.dataBR(c.ultimaRega)} · a cada ~${c.intervalo} dias`}${c.adiadaPorChuva ? " · adiada pela chuva" : ""}</small></div>
-        <div class="tile"><span>Próximo adubo</span><b>🧪 ${c.aduboPendente ? "pendente" : u.dataBR(c.proximoAdubo)}</b>
-          <small>${c.aduboPendente ? "nenhuma adubação registrada" : `último ${u.dataBR(c.ultimoAdubo)} · a cada ~${c.intAdubo} dias${c.crescendo ? "" : " (inverno)"}`}</small></div>
+      <p class="sub">Saúde ${p.saude ?? 80}/100${p.diagnostico ? "" : " · ainda sem diagnóstico"}</p>
+      <div class="ficha-acoes">
+        <button class="btn" onclick="JD.app.modalDiagnostico('${id}')">🩺 Examinar${fotos.length && fotosNovas.length && p.diagnostico ? ` <span class="contador">${fotosNovas.length} nova(s)</span>` : ""}</button>
+        <button class="btn sec" onclick="JD.app.modalChat('${id}')">💬 Perguntar${nChat ? ` <span class="contador">${nChat}</span>` : ""}</button>
       </div>
-      ${c.ultimaPoda ? `<p class="sub" style="margin-top:6px">✂️ Última poda em ${u.dataBR(c.ultimaPoda)}</p>` : ""}
-      ${(c.alertas || []).length ? `<div class="card"><b>⚠️ Alertas</b><ul class="lista">${c.alertas.map((a) => `<li>${u.esc(a)}</li>`).join("")}</ul></div>` : ""}
-
-      <p class="sub" style="margin-top:12px">Registrar o que você fez hoje:</p>
-      <div class="acoes" style="justify-content:flex-start;margin-top:4px">
-        ${["rega", "adubo", "poda", "replantio"].map((t) => `<button class="btn mini sec" onclick="JD.app.registrar('${id}','${t}')">${icone[t]} ${feito[t]}</button>`).join("")}
-      </div>
-      <div class="acoes" style="justify-content:flex-start;margin-top:4px">
-        <button class="btn mini" onclick="JD.app.modalDiagnostico('${id}')">🩺 Diagnóstico com fotos</button>
-        <button class="btn mini sec" onclick="JD.app.modalFotosPlanta('${id}')">📷 Adicionar fotos</button>
-        ${fotos.length ? `<button class="btn mini ${fotosNovas.length ? "" : "sec"}" onclick="JD.app.reanalisar('${id}')">🔄 Reanalisar com IA</button>` : ""}
-        <button class="btn mini sec" onclick="JD.app.modalChat('${id}')">💬 Conversar com a IA${nChat ? ` (${nChat})` : ""}</button>
-      </div>
-      ${fotos.length && fotosNovas.length && p.diagnostico ? `<p class="aviso">📸 ${fotosNovas.length} foto(s) nova(s) desde o último diagnóstico. Toque em "Reanalisar com IA" para atualizar usando todas as fotos.</p>` : ""}
       <div id="diag-${id}">${this.blocoDiagnostico(p)}</div>
 
-      <h3 style="margin-top:16px">📸 Fotos (${fotos.length})</h3>
+      <h3 class="ficha-sec">Cuidados</h3>
+      <div class="grade2">${tileCuidado("rega")}${tileCuidado("adubo")}</div>
+      <div class="acoes" style="justify-content:flex-start;margin-top:6px;align-items:center">
+        <button class="btn mini sec" onclick="JD.app.registrar('${id}','poda')">✂️ Podei</button>
+        <button class="btn mini sec" onclick="JD.app.registrar('${id}','replantio')">🪴 Replantei</button>
+        ${c.ultimaPoda ? `<span class="sub">última poda ${u.dataBR(c.ultimaPoda)}</span>` : ""}
+      </div>
+      ${(c.alertas || []).length ? `<div class="card"><b>⚠️ Alertas</b><ul class="lista">${c.alertas.map((a) => `<li>${u.esc(a)}</li>`).join("")}</ul></div>` : ""}
+
+      <div class="linha ficha-sec"><h3 class="cresce">📸 Fotos (${fotos.length})</h3><button class="btn mini sec" onclick="JD.app.modalFotosPlanta('${id}')">＋ Fotos</button></div>
       ${this.galeria(fotos, "p:" + id)}
 
       <div id="pl-ficha" data-planta="${id}">${p.ficha || !esp.cient ? this.htmlFicha(p.ficha, p, amb, luzP)
         : `<h3 style="margin-top:16px">Ficha técnica</h3><p class="sub carregando">Carregando a ficha técnica…</p>`}</div>
 
-      <h3 style="margin-top:16px">☀️ Luz onde ela está</h3>
-      ${luzP ? `<p class="sub" id="pl-luz-resumo">${this.textoLuzPlanta(luzP)}</p>` : `<p class="sub" id="pl-luz-resumo">Informe abaixo a distância até a janela ou a fonte de luz para o app estimar a luz que chega nela.</p>`}
-      <h3 style="margin-top:12px;font-size:15px">📷 Direção da foto</h3>
-      ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Nenhuma foto com localização e direção. Tire uma foto "🌤️ Local e luz" apontando o celular para a planta.</p>`}
+      <details class="ficha-det"><summary><span><b>☀️ Luz e local</b><br><small class="sub">${u.esc(resumoLuz)}</small></span></summary>
+        ${luzP ? `<p class="sub" id="pl-luz-resumo">${this.textoLuzPlanta(luzP)}</p>` : `<p class="sub" id="pl-luz-resumo">Informe abaixo a distância até a janela ou a fonte de luz para o app estimar a luz que chega nela.</p>`}
+        <label>Ambiente<select id="pl-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
+        ${this.campoFonteLuz("pl", p.fonteLuz || {})}
+        <h3 style="margin-top:14px;font-size:15px">📷 Direção da foto</h3>
+        ${p.fotoGeo ? this.blocoExposicao(p.fotoGeo) : `<p class="sub">Nenhuma foto com localização e direção. Tire uma foto "🌤️ Local e luz" apontando o celular para a planta.</p>`}
+      </details>
 
-      <label>Ambiente<select id="pl-amb">${this.opcoesAmbientes(p.ambienteId)}</select></label>
-      ${this.campoFonteLuz("pl", p.fonteLuz || {})}
+      <details class="ficha-det"><summary><b>🕘 Histórico</b>&nbsp;<span class="sub">(${hist.length})</span></summary>
+        ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} · ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}${e.geo?.rumo != null ? ` · 🧭 ${JD.sol.ponto8(e.geo.rumo)} ${e.geo.rumo}°` : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
+      </details>
 
-      <h3 style="margin-top:16px">Histórico</h3>
-      ${hist.map((e) => `<div class="sub">${icone[e.tipo] || "•"} ${u.dataBR(e.data)} · ${e.tipo}${e.tipo !== "foto" && e.detalhe ? ": " + u.esc(String(e.detalhe).slice(0, 80)) : ""}${e.geo?.rumo != null ? ` · 🧭 ${JD.sol.ponto8(e.geo.rumo)} ${e.geo.rumo}°` : ""}</div>`).join("") || '<p class="sub">Nada registrado ainda.</p>'}
-
-      <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn sec" onclick="JD.app.modalEditarPlanta('${id}')">✏️ Editar dados</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
+      <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
     this._fichaAberta = id;
     this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
@@ -1387,13 +1388,14 @@ JD.app = {
     const rot = Object.fromEntries(this.TIPOS_FOTO_PLANTA.map(([t, r]) => [t, r]));
     const fora = new Set(); // fotos salvas que a pessoa desmarcou
     this.modal(`
-      <h2>🩺 Diagnóstico</h2>
+      <h2>🩺 Examinar</h2>
       ${guardadas.length ? `<p class="sub">A IA usa as fotos que você já enviou. Toque numa foto para tirar ou pôr de volta. Fotos novas são opcionais e se somam a estas (até ${MAX} no total).</p>
         <h3 style="margin-top:12px">📸 Fotos já salvas</h3>
         <div class="dg-salvas">${guardadas.map((f) => `<button type="button" class="dg-salva on" data-id="${f.id}" aria-pressed="true">
           <img ${JD.mini.attrs(f.img)} alt=""><span>${rot[f.tipo] || "📷"}</span><i aria-hidden="true">✓</i></button>`).join("")}</div>`
         : `<p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz.</p>`}
       <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button>
+        <button class="btn sec" id="dg-guardar" hidden>💾 Só guardar as fotos</button>
         <button class="btn" id="dg-ok" disabled>🔎 Analisar</button></div>
       <div id="dg-res"></div>
       <details id="dg-novas" ${guardadas.length ? "" : "open"}><summary><b>➕ ${guardadas.length ? "Acrescentar fotos novas (opcional)" : "Tirar as fotos"}</b></summary>
@@ -1410,6 +1412,7 @@ JD.app = {
     };
     const atualizar = () => {
       const { novas, salvas } = escolha(), n = novas.length + salvas.length;
+      this.$("#dg-guardar").hidden = !novas.length;
       botao.disabled = !n;
       botao.textContent = !n ? "🔎 Analisar" : novas.length && salvas.length ? `🔎 Analisar ${n} fotos (${salvas.length} salvas + ${novas.length} novas)`
         : novas.length ? `🔎 Analisar ${n} foto(s) nova(s)` : `🔎 Analisar com ${n} foto(s) salva(s)`;
@@ -1426,6 +1429,16 @@ JD.app = {
     coleta = this.ligarSlots("dg", this.TIPOS_FOTO_PLANTA, atualizar);
     atualizar();
 
+    // Fotos novas sem análise: só entram na galeria
+    this.$("#dg-guardar").onclick = async () => {
+      const novas = this.novasFotos(coleta);
+      if (!novas.length) return;
+      this.juntarFotos(p, novas, "inteira");
+      await JD.db.salvar("plantas", this.limpa(p));
+      for (const f of novas) await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo: "foto", data: u.hoje(), detalhe: f.tipo, geo: f.geo });
+      for (let k = 0; k < novas.length; k++) await JD.game.ganhar("foto", this.perfil, true);
+      await this.recarregar(); JD.util.toast(`${novas.length} foto(s) guardadas`); this.modalPlanta(id);
+    };
     // A análise roda em segundo plano: as fotos novas entram na galeria agora e a ficha mostra "analisando"
     botao.onclick = async () => {
       const { novas, salvas } = escolha();
