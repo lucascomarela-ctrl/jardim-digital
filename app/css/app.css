@@ -400,3 +400,6 @@ h3.ficha-sec{margin-bottom:8px}
 .tl-data{display:flex;align-items:center;gap:6px;font-size:13.5px}
 .tl-data .tag{margin:0}
 .tl-fotos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.tile-toque{cursor:pointer}
+.tile-toque span{color:var(--acc-tx)}
+.btn.voltar{margin-top:10px}
