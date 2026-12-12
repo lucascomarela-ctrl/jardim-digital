@@ -14,6 +14,7 @@
 - [x] Diagnóstico organizado por problema (sinal, causa, ação, prazo), com o que está bem e riscos separados (12/12/2026).
 - [x] Chat que edita os dados da planta pelo pedido, com Desfazer (12/12/2026).
 - [x] Botão "Nova" flutuante na aba Plantas, visível em qualquer ponto da lista (12/12/2026).
+- [x] App se atualiza sozinho a cada publicação; versão visível em Ajustes (12/12/2026).
 - [ ] Ações do diagnóstico virarem tarefas na agenda e ajustarem rega e alertas.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).

@@ -10,7 +10,7 @@ JD.app = {
     document.querySelectorAll(".abas button").forEach((b) => b.addEventListener("click", () => this.ir(b.dataset.tela)));
     document.getElementById("btn-ajustes").addEventListener("click", () => this.modalAjustes());
     this.ligarArrasto();
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+    this.ligarAtualizacao();
     await this.recarregar();
     this.ir("hoje");
     if (!this.perfil.local) this.tentarLocal();
@@ -1871,6 +1871,35 @@ JD.app = {
   },
 
   // ======================= AJUSTES =======================
+  // Atualização do app: o service worker novo assume sozinho (skipWaiting + claim). Quando ele assume, a
+  // página recarrega para usar os arquivos novos; se houver uma janela aberta, espera ela fechar para não
+  // perder o que está sendo preenchido. Ao voltar para o app, confere se há versão nova no servidor.
+  ligarAtualizacao() {
+    if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
+    const sw = navigator.serviceWorker, tinha = !!sw.controller;
+    sw.register("sw.js").then((reg) => {
+      this._swReg = reg;
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
+    }).catch(() => {});
+    let feito = false;
+    sw.addEventListener("controllerchange", () => {
+      if (!tinha || feito) return;
+      const recarregar = () => { if (feito) return; feito = true; location.reload(); };
+      const m = this.$("#modal");
+      if (m?.open) { JD.util.toast("Versão nova do app: atualiza ao fechar esta janela"); m.addEventListener("close", recarregar, { once: true }); }
+      else recarregar();
+    });
+  },
+  async versaoApp() {
+    try { return (await caches.keys()).filter((k) => k.startsWith("jd-v")).sort().pop()?.replace("jd-", "") || "sem cache"; }
+    catch { return "?"; }
+  },
+  async buscarAtualizacao() {
+    const el = this.$("#aj-versao"); if (el) el.textContent = "procurando…";
+    try { await this._swReg?.update(); } catch {}
+    setTimeout(() => location.reload(), 1500);
+  },
+
   modalAjustes() {
     const p = this.perfil;
     this.modal(`
@@ -1886,9 +1915,11 @@ JD.app = {
       <div class="acoes" style="justify-content:flex-start">
         <button class="btn mini sec" id="aj-exp">⬇️ Exportar backup</button>
         <label class="btn mini sec" style="margin:0">⬆️ Importar<input type="file" id="aj-imp" accept=".json" hidden></label></div>
+      <p class="sub" style="margin-top:12px">Versão do app: <b id="aj-versao">…</b> <button class="btn mini sec" style="margin-left:6px" onclick="JD.app.buscarAtualizacao()">🔄 Atualizar</button></p>
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="aj-ok">Salvar</button></div>
     `);
     this.ligarConta();
+    this.versaoApp().then((v) => { const el = this.$("#aj-versao"); if (el) el.textContent = v; });
     this.$("#aj-buscar").onclick = async () => {
       const lista = await JD.clima.buscarCidade(this.$("#aj-cidade").value);
       this.$("#aj-res").innerHTML = lista.map((l, i) => `<button class="btn mini sec" style="margin:4px 4px 0 0" data-i="${i}">${JD.util.esc(l.cidade)}</button>`).join("") || '<p class="sub">Nada encontrado.</p>';
