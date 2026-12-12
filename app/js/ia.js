@@ -61,6 +61,8 @@ JD.ia = {
   // Chat por planta. mensagens = [{ papel: "eu" | "ia", texto, imagens: [dataURL] }]; só as fotos da última mensagem vão como imagem.
   // fotosPlanta = até 3 fotos da galeria (reduzidas), para a IA conhecer a planta. Devolve { texto }.
   conversar: (planta, mensagens, fotosPlanta) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta }),
+  // Cadastro: vaso, fonte de luz, distância e cômodo provável pelas fotos (até 3). ambientes = [{ id, nome, tipo, ... }]
+  estimarCadastro: (imagens, ambientes, rumos) => JD.ia.chamar("estimarCadastro", { imagens, ambientes, rumos }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
   analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
   // Planta baixa por foto: cômodos (retângulos em metros), portas e janelas por parede, seta do norte se houver
@@ -115,6 +117,11 @@ JD.ia = {
         else if (/amarel|mancha|seca|marrom/.test(pergunta)) texto += " Folha amarela ou com ponta seca geralmente vem de excesso de água ou de ar seco. Confira se o vaso drena bem.";
         else if (!nFotos) texto += "posso ajudar com rega, adubo, luz, pragas ou replantio. Se quiser, mande uma foto de perto da parte que preocupa.";
         return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)" };
+      }
+      case "estimarCadastro": { // vaso médio de plástico perto de uma janela à frente da câmera
+        const amb = (corpo.ambientes || [])[0];
+        return { demo: true, vasoDiametroCm: 22, vasoMaterial: "plastico", drenagem: "sim", fonteLuz: "janela", distanciaM: 1.2,
+          fonteNaFoto: (corpo.imagens || []).some((f) => f.tipo === "local") ? "frente" : "nao_aparece", ambienteId: amb ? amb.id : "", resumo: "Estimativa de exemplo (modo demo)." };
       }
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
