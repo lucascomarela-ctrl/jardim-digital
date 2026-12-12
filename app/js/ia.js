@@ -60,7 +60,7 @@ JD.ia = {
   diagnosticar: (fotos, planta, ambiente, anterior) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior }),
   // Chat por planta. mensagens = [{ papel: "eu" | "ia", texto, imagens: [dataURL] }]; só as fotos da última mensagem vão como imagem.
   // fotosPlanta = até 3 fotos da galeria (reduzidas), para a IA conhecer a planta. Devolve { texto }.
-  conversar: (planta, mensagens, fotosPlanta) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta }),
+  conversar: (planta, mensagens, fotosPlanta, resumoConversa) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta, resumoConversa }),
   // Cadastro: vaso, fonte de luz, distância e cômodo provável pelas fotos (até 3). ambientes = [{ id, nome, tipo, ... }]
   estimarCadastro: (imagens, ambientes, rumos) => JD.ia.chamar("estimarCadastro", { imagens, ambientes, rumos }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
@@ -130,7 +130,7 @@ JD.ia = {
         if ((m = /(\d+(?:[.,]\d+)?)\s*(m|cm)\s+(?:d[ae]\s+)?janela/.exec(pergunta))) alteracoes.push({ campo: "fonteLuzDistanciaM", valor: m[1] + " " + m[2], data: "", resumo: `a ${m[1]} ${m[2]} da janela` });
         if ((m = /esp[eé]cie (?:certa |correta )?[eé] ([a-z]+ [a-z-]+)/.exec(pergunta))) alteracoes.push({ campo: "especie", valor: m[1][0].toUpperCase() + m[1].slice(1), data: "", resumo: "espécie" });
         if (alteracoes.length) texto = `Anotei na ${nome}.`;
-        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)", alteracoes };
+        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)", alteracoes, resumoConversa: `Conversa sobre a ${nome}: ${(corpo.mensagens || []).filter((x) => x.papel === "eu").length} pergunta(s); última: ${String(ultima.texto || "").slice(0, 80)}` };
       }
       case "estimarCadastro": { // vaso médio de plástico perto de uma janela à frente da câmera
         const amb = (corpo.ambientes || [])[0];

@@ -22,6 +22,7 @@
 - [x] Cadastro pré-preenchido pelas outras plantas e pelas fotos (vaso, luz, distância, cômodo) (12/12/2026).
 - [x] Catálogo de ~300 espécies com busca tolerante, identificação com candidatos (Pl@ntNet + IA quando há dúvida) e edição dos dados da planta (12/12/2026).
 - [x] Apelido acompanha a espécie escolhida no cadastro, no Editar e no chat (12/12/2026).
+- [x] Conversar com a IA a partir do diagnóstico e chat redesenhado, sempre continuando a conversa anterior (12/12/2026).
 - [x] Ficha da planta abre na hora (ficha técnica carrega depois e é buscada em segundo plano) e miniaturas nas listas e galerias (12/12/2026).
 - [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).

@@ -298,7 +298,9 @@ async function conversarClaude(env, corpo) {
     msgs[0].content.unshift(...blocos);
   }
 
-  const contexto = JSON.stringify(corpo.planta || {}).slice(0, CHAT.contexto);
+  const planta = { ...(corpo.planta || {}) };
+  if (corpo.resumoConversa) planta.resumoConversaAnterior = String(corpo.resumoConversa).slice(0, 1000);
+  const contexto = JSON.stringify(planta).slice(0, CHAT.contexto + 1000);
   const system =
     `Você é agrônomo especialista em plantas de vaso e jardim no Brasil e conversa dentro do app Jardim Digital sobre UMA planta da pessoa. ` +
     `Use o contexto abaixo (espécie, ambiente, vaso, cuidados registrados, diagnósticos anteriores) e as fotos para responder. ` +
@@ -313,6 +315,9 @@ async function conversarClaude(env, corpo) {
     `fonteLuzTipo = janela | porta | varanda | artificial; fonteLuzDistanciaM = número em metros; fonteLuzLado = N | NE | L | SE | S | SO | O | NO (para onde a janela está voltada); ` +
     `rega, adubo, poda, replantio = registrar o cuidado, com "data" (AAAA-MM-DD, calcule a partir de "hoje" do contexto; nunca no futuro). Nos outros campos, "data" fica vazio. ` +
     `Em "resumo", descreva a alteração em poucas palavras (ex.: "Vaso: cerâmica"). No texto, confirme o que foi alterado; troca de espécie a pessoa ainda confirma no app.\n\n` +
+    `Se o contexto trouxer "focoDaConversa", a pessoa abriu o chat a partir desse diagnóstico (e, se houver, desse problema): responda sobre ele, citando o que o diagnóstico viu, e ajude a executar a ação. ` +
+    `Se trouxer "resumoConversaAnterior", é o resumo do que já foi conversado antes das mensagens enviadas: continue o mesmo fio, sem recomeçar nem repetir o que já foi dito.\n` +
+    `Em "resumoConversa", devolva o resumo atualizado de TODA a conversa até aqui (o anterior mais esta troca), em até 600 caracteres: o que a pessoa contou, o que foi recomendado e o que ficou combinado.\n\n` +
     `Contexto da planta: ${contexto}`;
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
@@ -327,7 +332,7 @@ async function conversarClaude(env, corpo) {
   const bruto = resp.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
   let r;
   try { r = JSON.parse(bruto); } catch { r = { texto: bruto, alteracoes: [] }; } // resposta cortada: fica só o texto
-  return { texto: String(r.texto || "").trim() || "Não consegui responder agora. Tente de novo.", alteracoes: Array.isArray(r.alteracoes) ? r.alteracoes.slice(0, 8) : [],
+  return { texto: String(r.texto || "").trim() || "Não consegui responder agora. Tente de novo.", resumoConversa: String(r.resumoConversa || "").slice(0, 800), alteracoes: Array.isArray(r.alteracoes) ? r.alteracoes.slice(0, 8) : [],
     cortada: resp.stop_reason === "max_tokens", _uso: resp.usage };
 }
 
@@ -335,6 +340,7 @@ async function conversarClaude(env, corpo) {
 const CAMPOS_CHAT = ["especie", "apelido", "ambiente", "vasoDiametroCm", "vasoMaterial", "vasoDrenagem", "fonteLuzTipo", "fonteLuzDistanciaM", "fonteLuzLado", "rega", "adubo", "poda", "replantio"];
 const ESQUEMA_CHAT = S({
   texto: { type: "string", description: "a resposta para a pessoa" },
+  resumoConversa: { type: "string", description: "resumo atualizado de toda a conversa, até 600 caracteres" },
   alteracoes: { type: "array", items: S({ campo: { type: "string", enum: CAMPOS_CHAT }, valor: str, data: str, resumo: str }) },
 });
 

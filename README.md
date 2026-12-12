@@ -51,6 +51,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Identificação com candidatos quando há dúvida (Pl@ntNet + IA nas mesmas fotos) | ✅ (depende da publicação da função) |
 | Editar dados da planta (espécie, apelido, ambiente, vaso, últimos cuidados) com recálculo e novo diagnóstico | ✅ |
 | Apelido acompanha a espécie escolhida (cadastro, Editar e chat), sem trocar apelido próprio | ✅ |
+| Conversa com a IA a partir do diagnóstico (geral ou por problema) e chat em tela cheia que continua a conversa anterior com resumo | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
 | Reconstrução 3D real a partir de fotos (profundidade) | ⏳ roadmap |
 
