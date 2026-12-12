@@ -19,7 +19,8 @@ Este repositório é evoluído por conversa: o Lucas pede ajustes no chat e o Cl
   (`previewFoto` liga os sensores de forma síncrona). Detalhes em `docs/ARQUITETURA.md`. Coeficientes WMM2025 valem até 2029.
 - Planta e ambiente têm várias fotos (`fotos[]`, até 12; `foto` é só a capa). Diagnóstico manda até 5 para a IA, ambiente até 6.
   Rega e adubo sem registro ficam pendentes: nunca contar cuidados a partir da data do cadastro.
-- A miniatura 3D vem de `especie.forma`; espécie nova na base local precisa de `forma` (e `corFlor` se florir).
+- A miniatura 3D vem de `JD.plantas3d.modeloDe` (campo opcional `especie.modelo3d`, nome científico ou `forma`); espécie nova na base local precisa de `forma` (e `corFlor` se florir).
+- Jardim 3D é a planta da casa (`js/casa.js`): ambiente guarda `casa {x,z}` e `vizinho {id,lado}`. Peças novas na cena devem passar por `JD.jardim3d.fundir` (uma malha por material) para manter poucas chamadas de desenho no iPhone.
 - Dados no servidor: todo registro gravado passa por `JD.db.salvar` (carimba `_t` e sincroniza). Nunca gravar direto no
   IndexedDB fora de `db.js`. Store nova que precise ir para o servidor: incluir em `SINC` (db.js) e em `STORES` (dados.js).
 - Logo: fonte em `app/icons/icon.svg` (cantos arredondados) e `icon-maskable.svg`. Ao mudar a arte, gerar de novo os PNGs

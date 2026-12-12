@@ -18,6 +18,9 @@
 - [x] GPS e direção da câmera em cada foto, com horas de sol direto pela posição solar (04/12/2026).
 - [x] Várias fotos do ambiente: a IA junta tudo e estima medidas, janelas e móveis, desenhados no 3D (04/12/2026).
 - [x] Miniatura 3D de cada planta no formato da espécie (04/12/2026).
+- [x] Jardim 3D como planta da casa: cômodos encostados, paredes, portas, janelas, pisos por tipo, móveis em peças, sombras e sol pela hora (12/12/2026).
+- [x] Miniaturas por espécie com folhas desenhadas (costela-de-adão, espada, jiboia, orquídea…) e vaso pelo material e diâmetro (12/12/2026).
+- [ ] Cruzar o sol da cena com cada planta (horas de sol no ponto exato, sombra das paredes).
 - [ ] Simulação de sol ao longo do dia (posição solar pela latitude) para sugerir o melhor lugar. (base pronta em `js/sol.js`; falta cruzar com a posição da planta no 3D).
 
 ## v0.4 — conta e compartilhamento

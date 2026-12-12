@@ -118,3 +118,17 @@ label input,label select,label textarea{font-size:16px}
 button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 .pill{white-space:nowrap}
 #pill-nuvem{padding:4px 8px;cursor:pointer}
+/* Jardim 3D: modos, rótulos dos cômodos, bússola e sol */
+.seg3d{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:4px;margin-top:10px}
+.seg3d button{min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--tx2);font:600 13px/1.1 inherit;padding:0 4px}
+.seg3d button.on{background:var(--acc);color:#0B2313}
+.rot3d-camada{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rot3d{position:absolute;left:0;top:0;background:rgba(10,20,15,.78);border:1px solid rgba(155,231,169,.35);color:#EEF5EC;border-radius:10px;padding:3px 8px;
+  text-align:center;white-space:nowrap;line-height:1.15;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.rot3d b{display:block;font-size:13px}.rot3d span{font-size:11px;color:#bcd3c2}
+.bussola3d{position:absolute;right:10px;top:10px;width:38px;height:38px;border-radius:50%;background:rgba(10,20,15,.78);border:1px solid rgba(155,231,169,.35)}
+.bussola3d i{position:absolute;left:50%;top:5px;margin-left:-5px;border:5px solid transparent;border-bottom:13px solid #e5484d;border-top:0}
+.bussola3d b{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:10px;color:#EEF5EC}
+.sol3d{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sol3d input{flex:1;min-height:44px;accent-color:#f2c14e}
+.sol3d b{min-width:74px;font-size:13px;color:var(--tx2)}
