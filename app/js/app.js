@@ -83,6 +83,12 @@ JD.app = {
           ${tarefas.map((t) => this.itemTarefaDiag(t)).join("")}</div>` : ""}
       ${regas.length ? this.blocoAgenda("rega", regas) : ""}
       ${adubos.length ? this.blocoAgenda("adubo", adubos) : ""}
+      ${(() => { const fs = partida ? [] : this.fotosAtrasadas(); return fs.length ? `<div class="card"><h3>📸 Hora de uma foto nova (${fs.length})</h3>
+          <p class="sub">Uma foto por mês mostra a evolução e mantém o diagnóstico em dia.</p>
+          ${fs.slice(0, 3).map(({ p, ult }) => `<div class="linha item-tarefa">${this.thumb(p)}<div class="cresce"><b class="nome-curto">${u.esc(p.apelido)}</b>
+            <span class="sub">${ult ? `última foto há ${u.difDias(u.hoje(), ult)} dias` : "sem foto"}</span></div>
+            <button class="btn mini sec" onclick="JD.app.modalDiagnostico('${p.id}')">📷 Examinar</button></div>`).join("")}
+          ${fs.length > 3 ? `<p class="sub" style="margin-top:8px">e mais ${fs.length - 3}.</p>` : ""}</div>` : ""; })()}
       ${alertas.length ? `<div class="card"><h3>❄️ Atenção ao frio</h3><ul class="lista">${alertas.map((x) => `<li><b>${u.esc(x.p.apelido)}:</b> ${u.esc(x.a)}</li>`).join("")}</ul></div>` : ""}
 
       <div class="grade2" style="margin-top:14px">
@@ -747,6 +753,39 @@ JD.app = {
       <img ${JD.mini.attrs(f.img)} alt=""><span>${rot[f.tipo] || "📷"}${f.geo?.rumo != null ? " · 🧭" + JD.sol.ponto8(f.geo.rumo) : ""}</span></button>`).join("")}</div>`;
   },
 
+  // ---------- Linha do tempo da planta: fotos por data e curva de saúde dos diagnósticos ----------
+  dataFoto: (f) => f.data || (f.hora ? JD.util.iso(new Date(f.hora)) : f.geo?.quando ? JD.util.iso(new Date(f.geo.quando)) : ""),
+  ultimaFoto(p) { return this.fotosDe(p).map((f) => this.dataFoto(f)).filter(Boolean).sort().pop() || null; },
+
+  linhaDoTempo(p) {
+    const u = JD.util, fotos = this.fotosDe(p), id = p.id;
+    const saudes = [...(p.diagnosticos || []), ...(p.diagnostico ? [p.diagnostico] : [])].filter((d) => d.data && d.saude != null)
+      .sort((a, b) => (a.data < b.data ? -1 : 1));
+    const porData = new Map();
+    for (const f of fotos) { const d = this.dataFoto(f) || "?"; if (!porData.has(d)) porData.set(d, []); porData.get(d).push(f); }
+    const saudeEm = (d) => saudes.filter((s) => s.data === d).pop()?.saude;
+    let curva = "";
+    if (saudes.length >= 2) {
+      const W = 300, H = 64, n = saudes.length;
+      const pts = saudes.map((s, i) => [8 + (i * (W - 16)) / (n - 1), H - 8 - (s.saude / 100) * (H - 16)]);
+      curva = `<div class="curva"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Saúde nos diagnósticos">
+          <polyline points="${pts.map((q) => q.map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="var(--acc)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+        </svg><div class="curva-pts">${saudes.map((s) => `<span style="color:${u.corSaude(s.saude)}">${s.saude}</span>`).join("")}</div>
+        <div class="linha sub curva-eixo"><span class="cresce">${u.dataBR(saudes[0].data)}</span><span>${u.dataBR(saudes[n - 1].data)}</span></div></div>`;
+    }
+    const datas = [...porData.keys()].sort().reverse();
+    return `${curva}${datas.map((d) => `<div class="tl-dia"><div class="tl-data"><b>${d === "?" ? "Sem data" : u.dataBR(d)}</b>${saudeEm(d) != null ? ` <span class="tag" style="color:${u.corSaude(saudeEm(d))}">saúde ${saudeEm(d)}</span>` : ""}</div>
+      <div class="tl-fotos">${porData.get(d).map((f) => `<button class="gfoto" onclick="JD.app.verFoto('p:${id}','${f.id}')"><img ${JD.mini.attrs(f.img)} alt=""></button>`).join("")}</div></div>`).join("") || '<p class="sub">Nenhuma foto ainda.</p>'}`;
+  },
+
+  // Plantas sem foto há mais de 30 dias (ou sem foto nenhuma): lembrete no Hoje para acompanhar a evolução
+  fotosAtrasadas() {
+    const hoje = JD.util.hoje();
+    return this.dados.plantas.map((p) => ({ p, ult: this.ultimaFoto(p) }))
+      .filter((x) => !x.ult || JD.util.difDias(hoje, x.ult) > 30)
+      .sort((a, b) => String(a.ult || "").localeCompare(String(b.ult || "")));
+  },
+
   // dono = "p:<id>" (planta) ou "a:<id>" (ambiente)
   async verFoto(dono, fotoId) {
     const [k, id] = dono.split(":"), store = k === "p" ? "plantas" : "ambientes";
@@ -1255,7 +1294,8 @@ JD.app = {
       ${(c.alertas || []).length ? `<div class="card"><b>⚠️ Alertas</b><ul class="lista">${c.alertas.map((a) => `<li>${u.esc(a)}</li>`).join("")}</ul></div>` : ""}
 
       <div class="linha ficha-sec"><h3 class="cresce">📸 Fotos (${fotos.length})</h3><button class="btn mini sec" onclick="JD.app.modalFotosPlanta('${id}')">＋ Fotos</button></div>
-      ${this.galeria(fotos, "p:" + id)}
+      ${fotos.length ? `<div class="seg-fotos" role="tablist"><button class="chip ${this._vistaFotos === "tempo" ? "" : "on"}" data-vista="grade">Grade</button><button class="chip ${this._vistaFotos === "tempo" ? "on" : ""}" data-vista="tempo">Linha do tempo</button></div>` : ""}
+      <div id="pl-fotos">${this._vistaFotos === "tempo" && fotos.length ? this.linhaDoTempo(p) : this.galeria(fotos, "p:" + id)}</div>
 
       <div id="pl-ficha" data-planta="${id}">${p.ficha || !esp.cient ? this.htmlFicha(p.ficha, p, amb, luzP)
         : `<h3 style="margin-top:16px">Ficha técnica</h3><p class="sub carregando">Carregando a ficha técnica…</p>`}</div>
@@ -1275,6 +1315,11 @@ JD.app = {
       <div class="acoes"><button class="btn sec" onclick="JD.app.apagarPlanta('${id}')">🗑️ Remover</button><button class="btn" onclick="JD.app.fechar()">Fechar</button></div>
     `);
     this._fichaAberta = id;
+    this.$("#modal-corpo").querySelectorAll("[data-vista]").forEach((b) => (b.onclick = () => {
+      this._vistaFotos = b.dataset.vista;
+      this.$("#modal-corpo").querySelectorAll("[data-vista]").forEach((x) => x.classList.toggle("on", x === b));
+      this.$("#pl-fotos").innerHTML = this._vistaFotos === "tempo" ? this.linhaDoTempo(p) : this.galeria(fotos, "p:" + id);
+    }));
     this.$("#modal-corpo").dataset.autosalva = "1"; // a ficha grava cada campo sozinha: nada a perder ao fechar
     if (!p.ficha && esp.cient) this.fichaDa(p).then((f) => {
       const alvo = this.$("#pl-ficha");

@@ -21,7 +21,7 @@
 - [x] "Ainda úmida" que adia e aprende o intervalo de cada planta, e datas de cuidado por toque (12/12/2026).
 - [x] Ficha com Examinar e Perguntar no topo, cuidados com botão e detalhes recolhidos (12/12/2026).
 - [x] Cadastro curto: local e vaso recolhidos com resumo, Salvar espera a identificação (12/12/2026).
-- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: linha do tempo de fotos; quatro abas; foto rápida que reconhece a planta; notificação diária.
+- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: quatro abas; foto rápida que reconhece a planta; notificação diária.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
@@ -30,7 +30,7 @@
 - [x] Apelido acompanha a espécie escolhida no cadastro, no Editar e no chat (12/12/2026).
 - [x] Conversar com a IA a partir do diagnóstico e chat redesenhado, sempre continuando a conversa anterior (12/12/2026).
 - [x] Ficha da planta abre na hora (ficha técnica carrega depois e é buscada em segundo plano) e miniaturas nas listas e galerias (12/12/2026).
-- [ ] Linha do tempo de fotos por planta (comparar antes × depois, a IA aponta evolução). (base pronta: galeria com várias fotos por planta)
+- [x] Linha do tempo de fotos por planta, com curva de saúde e lembrete de foto nova a cada 30 dias (12/12/2026). Falta guardar mais de 12 fotos e a IA comparar antes e depois.
 - [ ] Notificações push no dia da rega (Web Push via Worker + Cron Trigger).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.
 

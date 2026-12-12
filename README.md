@@ -57,6 +57,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Rega que aprende o ritmo de cada planta ("Ainda úmida" adia e alonga, regar antes encurta) e datas de cuidado por toque | ✅ |
 | Ficha com um botão Examinar (fotos salvas + novas) e Perguntar no topo, cuidados com botão e luz e histórico recolhidos | ✅ |
 | Cadastro curto: local e vaso sugeridos recolhidos com resumo de uma linha; Salvar espera a identificação sozinho | ✅ |
+| Linha do tempo de fotos com curva de saúde e lembrete de foto nova a cada 30 dias | ✅ |
 | Cabeçalho fixo respeitando a área do relógio do iPhone e telas sem cortes a 320 px | ✅ |
 | Conversa com a IA a partir do diagnóstico (geral ou por problema) e chat em tela cheia que continua a conversa anterior com resumo | ✅ |
 | Entrar com Google e confirmação por e-mail (conta única com Treino e Prumo) | 🔧 código pronto, falta ligar no painel (`docs/CONTA-UNICA.md`) |
