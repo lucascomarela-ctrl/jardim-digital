@@ -8,6 +8,7 @@
  │                             │ ◀──────────────── │ /diagnostico     │──▶ Claude Haiku 5.5
  │ IndexedDB: plantas,         │     JSON          │ /adubo           │──▶ Claude Haiku 5.5
  │ ambientes, eventos, fotos   │                   │ /ambiente        │──▶ Claude Haiku 5.5
+ │                             │                   │ /chat            │──▶ Claude Haiku 5.5
  │                             │                   └──────────────────┘
  │ clima.js ──────────────────────────────────────────────────────────────▶ Open-Meteo (direto)
  └─────────────────────────────┘
@@ -18,8 +19,8 @@
 | Store | Campos principais |
 |---|---|
 | `ambientes` | id, nome, tipo (sala, quarto, varanda, quintal…), interno, orientacao (N/S/L/O), luz (sombra/meia/indireta/sol), largura, profundidade, foto, analiseIA, fotos[], fotoGeo, modelo {peDireitoM, janelas[], objetos[]} |
-| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotos[], fotoGeo |
-| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca), data, detalhe, geo (fotos e diagnósticos) |
+| `plantas` | id, apelido, especieId, nomeCientifico, ambienteId, pos {x,z}, vaso {diametroCm, material, drenagem}, foto, ficha, saude (0–100), criadoEm, fotos[], fotoGeo, diagnostico {saude, resumo, sinais, causasProvaveis, acoes, data, fotos, fotosIds}, diagnosticos[] (anteriores, até 10) |
+| `eventos` | id, plantaId, tipo (rega, adubo, poda, replantio, foto, diagnostico, mudanca, chat), data, detalhe, geo (fotos e diagnósticos). No `chat`: papel (eu/ia), texto, fotos[], criadoEm (ordem da conversa) |
 | `adubos` | id, nome, npk, tipo (químico/orgânico), dose, foto |
 | `perfil` | xp, nivel, sequencia, conquistas, local {lat, lon, cidade}, workerUrl |
 | `cacheFichas` | nomeCientifico → ficha da IA (evita pagar duas vezes) |
@@ -57,6 +58,11 @@ Resultado: próxima data de rega/adubo de cada planta, e a lista "Hoje" com as a
   paredes baixas, uma seta do sol pela orientação. Cada planta é um vaso + copa, cor da copa pela saúde.
   Toque na planta abre a ficha; arrastar no modo edição muda a posição.
 - Desde 04/12/2026: a miniatura de cada planta segue `especie.forma` (11 formatos, ver `JD.FORMAS`), com a cor das folhas e das flores e sorteio com semente no id (a mesma planta sai sempre igual). Janelas (painel azul) e móveis (caixas cinza) vêm de `ambiente.modelo`, estimado pela IA com várias fotos; "fundo" é a parede que aparece de frente na foto de visão geral.
+- Desde 12/12/2026 a cena virou a planta da casa (`js/casa.js`). Cada ambiente pode ter `casa: {x, z}` (centro fixado ao arrastar no modo Cômodos; ao soltar, todos os cômodos ficam fixos para os outros não pularem) e `vizinho: {id, lado}` (formulário do ambiente). Sem isso, o arranjo automático testa encostar cada cômodo em cada lado dos já colocados e escolhe o mais compacto, com a sala no centro e varanda ou quintal na frente. Portas nascem sozinhas onde dois cômodos dividem 0,7 m ou mais de parede: porta comum entre internos, porta de vidro de correr entre interno e externo, vão aberto entre externos. Paredes têm 12 cm e pé-direito de 2,6 m; a fachada virada para a câmera abaixa sozinha e as divisórias ficam a 1,1 m. O norte da casa sai do cômodo principal: a janela dele fica voltada para a `orientacao` informada; os outros cômodos sem modelo da IA ganham uma janela na fachada mais próxima da orientação deles. O sol vem de `JD.sol.posicao` no local do perfil, na hora do controle deslizante.
+- Vistoria (`js/vistoria.js`, caminho principal): fotos de cada parede com o rumo da bússola vão para a rota `vistoria`, que devolve uma leitura por foto (largura da parede, aberturas com `levaPara` = id do cômodo, móveis). O lado de cada foto sai do rumo e do `perfil.casaNorte` (se ainda não houver norte, a 1ª foto com bússola vira a parede de cima); sem bússola vale a ordem (fundo, direita, frente, esquerda). `montarCasa` parte da sala e encosta cada vizinho do lado da porta que leva a ele, alinhando as portas, e grava `ambiente.casa`. `ambiente.vistoria = { data, paredes [{ lado, rumo, larguraM }] }`.
+- Levantamento (`js/editorCasa.js`): `ambiente.aberturas = [{ parede: fundo|frente|esquerda|direita, tipo: janela|porta|vidro, posicao 0..1, larguraM, alturaM, peitorilM }]` (fundo = parede de cima no desenho; posição como em `janelasModelo`). Com `aberturas` definido o cômodo não recebe porta automática nem janela padrão (`JD.casa.explicitas`). `perfil.casaNorte` guarda o norte medido (graus do vetor norte a partir da parede de cima, sentido horário) e vence o norte deduzido. A IA lê a planta baixa pela rota `plantaCasa` (coordenadas do canto superior esquerdo, z para baixo).
+- Plantas: `js/plantas3d.js` escolhe um modelo por espécie (`modeloDe`: campo opcional `especie.modelo3d`, nome científico ou `forma`). Folhas são cartões curvos com textura desenhada em canvas (`js/texturas.js`), com sombra recortada (`customDepthMaterial`). Vaso por material (plástico, barro, cerâmica, canteiro) e diâmetro do cadastro, com exagero visual de 1,4×. Saúde abaixo de 80 amarela e murcha as folhas.
+- Desempenho: cada planta, cada trecho de parede e os móveis de cada cômodo viram uma malha por material (`JD.jardim3d.fundir`), e a cena só redesenha quando a câmera ou algo muda (os anéis de rega pulsam). Um único `WebGLRenderer` é reaproveitado entre as telas.
 - Futuro: profundidade por foto (Depth Anything) ou varredura com LiDAR/WebXR para gerar o volume real.
 
 ## Gamificação (`js/gamificacao.js`)

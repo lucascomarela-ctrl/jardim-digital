@@ -118,3 +118,71 @@ label input,label select,label textarea{font-size:16px}
 button,.btn,a,label,input,select,textarea{touch-action:manipulation}
 .pill{white-space:nowrap}
 #pill-nuvem{padding:4px 8px;cursor:pointer}
+/* Distância até a luz: atalhos de distância */
+.fonte-luz{margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:44px;min-width:56px;padding:0 12px;border-radius:22px;border:1px solid var(--line2);background:var(--bg);font-size:14px;cursor:pointer}
+.chip:active{background:var(--card)}
+/* Jardim 3D: modos, rótulos dos cômodos, bússola e sol */
+.seg3d{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--card2);border:1px solid var(--line2);border-radius:14px;padding:4px;margin-top:10px}
+.seg3d button{min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--tx2);font:600 13px/1.1 inherit;padding:0 4px}
+.seg3d button.on{background:var(--acc);color:#0B2313}
+.rot3d-camada{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.rot3d{position:absolute;left:0;top:0;background:rgba(10,20,15,.78);border:1px solid rgba(155,231,169,.35);color:#EEF5EC;border-radius:10px;padding:3px 8px;
+  text-align:center;white-space:nowrap;line-height:1.15;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.rot3d b{display:block;font-size:13px}.rot3d span{font-size:11px;color:#bcd3c2}
+.bussola3d{position:absolute;right:10px;top:10px;width:38px;height:38px;border-radius:50%;background:rgba(10,20,15,.78);border:1px solid rgba(155,231,169,.35)}
+.bussola3d i{position:absolute;left:50%;top:5px;margin-left:-5px;border:5px solid transparent;border-bottom:13px solid #e5484d;border-top:0}
+.bussola3d b{position:absolute;left:0;right:0;bottom:3px;text-align:center;font-size:10px;color:#EEF5EC}
+.sol3d{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sol3d input{flex:1;min-height:44px;accent-color:#f2c14e}
+.sol3d b{min-width:74px;font-size:13px;color:var(--tx2)}
+
+/* Diagnóstico na ficha e chat com a IA por planta */
+.hist-diag{padding:8px 0;border-top:1px solid var(--line)}
+.hist-diag b{display:block;font-size:13.5px}.hist-diag .sub{display:block}
+.chat{display:flex;flex-direction:column;gap:8px;margin-top:12px;padding:10px;background:var(--bg);border:1px solid var(--line);border-radius:16px;
+  height:calc(88dvh - 330px);min-height:220px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.msg{max-width:86%;padding:8px 12px;border-radius:16px;font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
+.msg p{margin:0 0 6px}.msg p:last-child{margin-bottom:0}
+.msg ul{margin:4px 0 6px;padding-left:18px}
+.msg.eu{align-self:flex-end;background:var(--acc-soft);border:1px solid var(--line2);border-bottom-right-radius:6px}
+.msg.ia{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.digitando{color:var(--dim);font-style:italic}
+.msg.erro{border-color:rgba(255,138,101,.5)}.msg.erro .btn{margin-top:6px}
+.msg-fotos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.msg-fotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block}
+.msg-fotos img:only-child{grid-column:span 2;aspect-ratio:auto;max-height:220px}
+.ch-anexos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.ch-anexos:empty{display:none}
+.ch-mfoto{position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--line2)}
+.ch-mfoto img{width:100%;height:100%;object-fit:cover;display:block}
+.ch-x{position:absolute;top:0;right:0;width:44px;height:44px;background:none;border:0;padding:0;display:flex;justify-content:flex-end;align-items:flex-start}
+.ch-x i{font-style:normal;font-size:12px;line-height:20px;width:20px;height:20px;margin:2px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;text-align:center}
+.ch-galeria{display:flex;align-items:center;gap:8px;font-size:12.5px;margin-top:6px;min-height:44px}
+.ch-galeria input{width:20px;min-height:20px;height:20px;margin:0;flex:none}
+.ch-caixa{display:flex;gap:6px;align-items:flex-end;margin-top:4px}
+.ch-caixa textarea{flex:1;margin:0;resize:none;max-height:120px;line-height:1.4}
+.ch-foto{position:relative;overflow:hidden;width:44px;padding:0;font-size:18px;margin:0;color:var(--tx);flex:none}
+.ch-foto input{position:absolute;inset:0;opacity:0;width:100%;min-height:0;margin:0;padding:0;cursor:pointer}
+.ch-enviar{width:48px;padding:0;font-size:18px;flex:none}
+/* Editor da planta da casa */
+dialog.largo{width:min(640px,98vw);max-width:98vw}
+.ec-desenho{margin-top:8px;border:1px solid var(--line2);border-radius:14px;background:#f6f3ec;overflow:hidden}
+#ec-svg{display:block;width:100%;height:46vh;touch-action:none}
+.ec-grade{stroke:#d9d3c6;stroke-width:.02}
+.ec-comodo rect{stroke:#3c3f3d;stroke-width:.12;cursor:grab}
+.ec-comodo rect.ec-ext{stroke:#7b8a6a;stroke-dasharray:.2 .12}
+.ec-comodo.on rect{stroke:#2f9e57;stroke-width:.16}
+.ec-nome{font:600 .34px system-ui;fill:#22302a;text-anchor:middle;pointer-events:none}
+.ec-med{font:.24px system-ui;fill:#5b6b62;text-anchor:middle;pointer-events:none}
+.ec-ab{stroke-width:.2;stroke-linecap:butt;pointer-events:none}
+.ec-janela{stroke:#3aa8ff}.ec-porta{stroke:#f6f3ec}.ec-vidro{stroke:#6fd6e8;stroke-dasharray:.18 .06}
+.ec-arco{fill:none;stroke:#8a6a4c;stroke-width:.03;pointer-events:none}
+.ec-bus{fill:rgba(255,255,255,.85);stroke:#3c3f3d;stroke-width:.03}
+.ec-n{fill:#22302a;text-anchor:middle;font-weight:700;font-family:system-ui}
+.ec-parede{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.ec-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.ec-chips .tag{min-height:36px;padding:0 12px;font-size:14px;cursor:pointer;background:var(--card2);color:var(--tx)}
+.ec-chip.on{border-color:var(--acc);color:var(--acc-tx)}
+.ec-form{background:var(--card2);border-radius:12px;padding:8px 10px;margin-top:8px}

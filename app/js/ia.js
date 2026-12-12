@@ -27,6 +27,23 @@ JD.ia = {
     });
   },
 
+  // Reduz uma foto já guardada (data URL) para mandar à IA mais leve. Se já for pequena, devolve a mesma.
+  reduzirDataUrl(dataUrl, max = 800) {
+    return new Promise((ok) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        if (k >= 1) return ok(dataUrl);
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        ok(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = () => ok(dataUrl);
+      img.src = dataUrl;
+    });
+  },
+
   async chamar(rota, corpo) {
     if (this.demo()) return this.respostaDemo(rota, corpo);
     const r = await fetch(`${this.url()}/${rota}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
@@ -37,9 +54,17 @@ JD.ia = {
 
   identificar: (imagem) => JD.ia.chamar("identificar", { imagem }),
   // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
-  diagnosticar: (fotos, planta, ambiente) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente }),
+  // fotos = [{ imagem, tipo }] (até 12). "anterior" = último diagnóstico, para a IA comparar a evolução.
+  diagnosticar: (fotos, planta, ambiente, anterior) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior }),
+  // Chat por planta. mensagens = [{ papel: "eu" | "ia", texto, imagens: [dataURL] }]; só as fotos da última mensagem vão como imagem.
+  // fotosPlanta = até 3 fotos da galeria (reduzidas), para a IA conhecer a planta. Devolve { texto }.
+  conversar: (planta, mensagens, fotosPlanta) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta }),
   lerAdubo: (imagem) => JD.ia.chamar("adubo", { imagem }),
   analisarAmbiente: (fotos, tipo, anterior, rumos) => JD.ia.chamar("ambiente", { imagens: fotos, imagem: fotos[0]?.imagem, tipo, anterior, rumos }),
+  // Planta baixa por foto: cômodos (retângulos em metros), portas e janelas por parede, seta do norte se houver
+  lerPlantaCasa: (imagem, existentes) => JD.ia.chamar("plantaCasa", { imagem, existentes }),
+  // Vistoria: fotos das paredes de um cômodo (com o rumo da bússola) → medidas, aberturas, móveis e para onde as portas levam
+  vistoriar: (imagens, tipo, outros) => JD.ia.chamar("vistoria", { imagens, imagem: imagens[0]?.imagem, tipo, outros }),
 
   async ficha(nomeCientifico, nomePopular) {
     const id = nomeCientifico.toLowerCase();
@@ -70,10 +95,49 @@ JD.ia = {
       case "diagnostico":
         return { demo: true, saude: 78, resumo: "Planta em bom estado, com leves sinais de desidratação nas pontas.",
           sinais: ["pontas levemente secas"], causasProvaveis: ["ar seco", "rega irregular"], acoes: ["Manter rega regular", "Borrifar água nas folhas em dias secos"],
-          localAdequado: true, localComentario: "Luz indireta adequada para a espécie.", urgencia: "baixa" };
+          localAdequado: true, urgencia: "baixa",
+          localComentario: corpo.ambiente?.posicaoDaPlanta
+            ? `A ${JD.util.metros(corpo.ambiente.posicaoDaPlanta.distanciaM)} da fonte de luz chega cerca de ${corpo.ambiente.posicaoDaPlanta.luzRelativaPct}% da luz que há junto à fonte (${corpo.ambiente.posicaoDaPlanta.nivelEstimadoNaPlanta}).`
+            : "Luz indireta adequada para a espécie." };
+      case "chat": {
+        const ultima = (corpo.mensagens || []).slice(-1)[0] || {}, nFotos = (ultima.imagens || []).length;
+        const nome = corpo.planta?.apelido || "sua planta", pergunta = String(ultima.texto || "").toLowerCase();
+        let texto = nFotos ? `Recebi ${nFotos} foto(s) da ${nome}. As folhas parecem firmes; se houver manchas marrons nas pontas, costuma ser ar seco ou rega irregular.` : `Sobre a ${nome}: `;
+        if (/reg|água|agua/.test(pergunta)) texto += " Regue quando os 2 a 3 cm de cima do substrato estiverem secos, até escorrer pelo furo do vaso.";
+        else if (/adub/.test(pergunta)) texto += " Na primavera e no verão, adube a cada 30 dias com NPK 10-10-10 diluído, sempre com o substrato úmido.";
+        else if (/amarel|mancha|seca|marrom/.test(pergunta)) texto += " Folha amarela ou com ponta seca geralmente vem de excesso de água ou de ar seco. Confira se o vaso drena bem.";
+        else if (!nFotos) texto += "posso ajudar com rega, adubo, luz, pragas ou replantio. Se quiser, mande uma foto de perto da parte que preocupa.";
+        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)" };
+      }
       case "adubo":
         return { demo: true, nome: "Adubo exemplo", marca: "—", npk: "10-10-10", tipo: "mineral", doseRecomendada: "1 colher de chá por litro de água",
           frequencia: "a cada 30 dias", indicadoPara: ["folhagens", "flores"], cuidados: ["Aplicar com o substrato úmido"] };
+      case "vistoria": { // cômodo plausível: janela na 1ª parede e uma porta para um cômodo que já existe
+        const n = (corpo.imagens || []).length || 4, outros = corpo.outros || [];
+        const tam = { sala: [4.2, 3.6], quarto: [3.2, 3], cozinha: [2.8, 2.6], banheiro: [2.2, 1.6], escritorio: [2.8, 2.6], varanda: [3.4, 1.5], quintal: [6, 4], outro: [1.2, 3.5] }[corpo.tipo] || [3.2, 3];
+        const varanda = outros.find((o) => o.tipo === "varanda"), sala = outros.find((o) => o.tipo === "sala"), destino = corpo.tipo === "varanda" ? sala : outros[0];
+        const paredes = Array.from({ length: n }, (_, i) => ({ foto: i + 1, larguraM: i % 2 ? tam[1] : tam[0], aberturas: [], objetos: [] }));
+        if (corpo.tipo === "sala" && varanda) paredes[0].aberturas.push({ tipo: "vidro", posicao: 0.5, larguraM: 2, alturaM: 2.1, peitorilM: 0, levaPara: varanda.id });
+        else if (corpo.tipo !== "varanda" && corpo.tipo !== "quintal") paredes[0].aberturas.push({ tipo: "janela", posicao: 0.5, larguraM: corpo.tipo === "banheiro" ? 0.6 : 1.2, alturaM: 1.2, peitorilM: corpo.tipo === "banheiro" ? 1.5 : 1, levaPara: "" });
+        const iPorta = Math.min(n - 1, 2);
+        if (destino && iPorta > 0) paredes[iPorta].aberturas.push({ tipo: corpo.tipo === "varanda" ? "vidro" : "porta", posicao: 0.3, larguraM: corpo.tipo === "varanda" ? 2 : 0.8, alturaM: 2.1, peitorilM: 0, levaPara: destino.id });
+        if (corpo.tipo === "sala" && n > 1) paredes[1].objetos.push({ nome: "sofá", posicao: 0.5, larguraM: 2, profundidadeM: 0.9, alturaM: 0.85 });
+        if (corpo.tipo === "quarto" && n > 1) paredes[1].objetos.push({ nome: "cama de casal", posicao: 0.5, larguraM: 1.4, profundidadeM: 1.95, alturaM: 0.55 });
+        return { demo: true, resumo: `Leitura de exemplo (modo demo) com ${n} parede(s).`, interno: !["varanda", "quintal"].includes(corpo.tipo), luz: "luz indireta",
+          larguraM: tam[0], profundidadeM: tam[1], peDireitoM: 2.6, paredes };
+      }
+      case "plantaCasa": { // apartamento de 2 quartos plausível; nomes dos cômodos que a pessoa já tem, quando batem
+        const nome = (tipo, padrao) => (corpo.existentes || []).find((e) => e.tipo === tipo)?.nome || padrao;
+        return { demo: true, escalaConfiavel: true, norteGraus: -1, resumo: "Planta de exemplo (modo demo): ligue a IA para ler a sua.",
+          comodos: [
+            { nome: nome("sala", "Sala"), tipo: "sala", x: 0, z: 0, largura: 4.2, profundidade: 5, aberturas: [{ parede: "frente", tipo: "vidro", posicao: 0.5, larguraM: 2.4 }, { parede: "direita", tipo: "porta", posicao: 0.85, larguraM: 0.8 }] },
+            { nome: nome("varanda", "Varanda"), tipo: "varanda", x: 0, z: 5, largura: 4.2, profundidade: 1.5, aberturas: [] },
+            { nome: nome("cozinha", "Cozinha"), tipo: "cozinha", x: 0, z: -2.8, largura: 2.6, profundidade: 2.8, aberturas: [{ parede: "fundo", tipo: "janela", posicao: 0.5, larguraM: 1.2 }, { parede: "frente", tipo: "porta", posicao: 0.5, larguraM: 0.8 }] },
+            { nome: nome("outro", "Corredor"), tipo: "outro", x: 4.2, z: 0, largura: 1.1, profundidade: 5, aberturas: [{ parede: "direita", tipo: "porta", posicao: 0.25, larguraM: 0.8 }, { parede: "direita", tipo: "porta", posicao: 0.75, larguraM: 0.8 }] },
+            { nome: nome("quarto", "Quarto"), tipo: "quarto", x: 5.3, z: 0, largura: 3.2, profundidade: 3.1, aberturas: [{ parede: "fundo", tipo: "janela", posicao: 0.5, larguraM: 1.5 }] },
+            { nome: nome("banheiro", "Banheiro"), tipo: "banheiro", x: 5.3, z: 3.1, largura: 2.2, profundidade: 1.9, aberturas: [{ parede: "direita", tipo: "janela", posicao: 0.5, larguraM: 0.6 }] },
+          ] };
+      }
       case "ambiente":
         return { demo: true, tipo: corpo.tipo || "varanda", interno: corpo.tipo !== "varanda" && corpo.tipo !== "quintal", luz: "luz indireta",
           orientacaoProvavel: "N", larguraM: 3, profundidadeM: 2, janelas: ["parede do fundo"], pontosBonsParaPlantas: ["perto da janela, a 1 m do vidro"],
