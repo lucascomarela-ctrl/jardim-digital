@@ -21,7 +21,8 @@
 - [x] "Ainda úmida" que adia e aprende o intervalo de cada planta, e datas de cuidado por toque (12/12/2026).
 - [x] Ficha com Examinar e Perguntar no topo, cuidados com botão e detalhes recolhidos (12/12/2026).
 - [x] Cadastro curto: local e vaso recolhidos com resumo, Salvar espera a identificação (12/12/2026).
-- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: quatro abas; foto rápida que reconhece a planta; notificação diária.
+- [x] Quatro abas (Hoje, Plantas, Casa, Perfil), clima pelo Hoje e leitura do adubo no cartão Adubar (12/12/2026).
+- [ ] Melhorias da análise de usabilidade (12/12/2026), na ordem: foto rápida que reconhece a planta; notificação diária.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).

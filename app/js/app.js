@@ -49,7 +49,8 @@ JD.app = {
     if (this.tela === "jardim" && tela !== "jardim") JD.jardim3d.destruir();
     this.tela = tela;
     if (tela !== "plantas") this.pl.sel = null;
-    document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("on", b.dataset.tela === tela));
+    // Clima não tem aba própria: abre pelo Hoje e deixa o Hoje aceso
+    document.querySelectorAll(".abas button").forEach((b) => b.classList.toggle("on", b.dataset.tela === (tela === "clima" ? "hoje" : tela)));
     this["tela_" + tela]();
     scrollTo(0, 0);
   },
@@ -92,9 +93,9 @@ JD.app = {
       ${alertas.length ? `<div class="card"><h3>❄️ Atenção ao frio</h3><ul class="lista">${alertas.map((x) => `<li><b>${u.esc(x.p.apelido)}:</b> ${u.esc(x.a)}</li>`).join("")}</ul></div>` : ""}
 
       <div class="grade2" style="margin-top:14px">
-        <div class="tile"><span>Hoje</span><b>${d ? `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°` : "—"}</b>
+        <div class="tile tile-toque" role="button" tabindex="0" onclick="JD.app.ir('clima')"><span>Hoje ›</span><b>${d ? `${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°` : "—"}</b>
           <small>${c ? `umidade ${c.relative_humidity_2m}%` : "sem dados de clima"}</small></div>
-        <div class="tile"><span>Chuva (3 dias)</span><b>💧 ${r.ok ? Math.round(r.chuva3d) + " mm" : "—"}</b>
+        <div class="tile tile-toque" role="button" tabindex="0" onclick="JD.app.ir('clima')"><span>Chuva (3 dias) ›</span><b>💧 ${r.ok ? Math.round(r.chuva3d) + " mm" : "—"}</b>
           <small>${r.ok ? (r.chuva3d >= 5 ? "regas de áreas abertas adiadas" : "sem chuva relevante") : ""}</small></div>
       </div>
       <div class="card nivel-linha"><div class="linha"><b class="cresce">Nível ${nv.n + 1} · ${nv.nome}</b><span class="sub">${nv.noNivel}/${nv.precisa} XP</span></div>
@@ -231,8 +232,8 @@ JD.app = {
 
   sugestaoAdubo() {
     const a = this.dados.adubos[0];
-    return a ? `<p class="sub">Usar: <b>${JD.util.esc(a.nome)}</b> (NPK ${JD.util.esc(a.npk)}), ${JD.util.esc(a.doseRecomendada || "")}</p>`
-      : `<p class="sub">Fotografe o rótulo do seu adubo em 🏅 Perfil para receber a dose certa.</p>`;
+    return a ? `<p class="sub">Usar: <b>${JD.util.esc(a.nome)}</b> (NPK ${JD.util.esc(a.npk)}), ${JD.util.esc(a.doseRecomendada || "")} <button class="btn mini sec" onclick="JD.app.modalAdubo()">📷 Outro adubo</button></p>`
+      : `<p class="sub">Fotografe o rótulo do adubo que você tem para receber a dose certa. <button class="btn mini sec" onclick="JD.app.modalAdubo()">📷 Ler rótulo</button></p>`;
   },
 
   proximaGeral() {
@@ -2118,7 +2119,7 @@ JD.app = {
     };
     const hAgora = new Date().getHours() + new Date().getMinutes() / 60;
     this.render(`
-      <div class="linha"><h2 class="cresce">Jardim 3D</h2>
+      <div class="linha"><h2 class="cresce">Casa</h2>
         <button class="btn mini" onclick="JD.app.modalAmbiente()">＋ Ambiente</button></div>
       ${(() => { const t = this.dados.ambientes.length, f = this.dados.ambientes.filter((a) => a.vistoria).length;
         return !t || f < t ? `<div class="card" style="margin-top:8px"><b>📸 ${!t ? "Monte sua casa pelas fotos" : f ? `Faltam ${t - f} cômodo(s)` : "O 3D ainda é um palpite"}</b><p class="sub">Fotografe as paredes de cada cômodo: a IA mede, acha janelas e portas e monta a casa sozinha.</p>
@@ -2210,7 +2211,7 @@ JD.app = {
         <label>Encostado em<select id="am-viz"><option value="">automático</option>${this.dados.ambientes.filter((x) => x.id !== a.id).map((x) => `<option value="${x.id}" ${a.vizinho?.id === x.id ? "selected" : ""}>${JD.util.esc(x.nome)}</option>`).join("")}</select></label>
         <label>Deste lado dele<select id="am-lado">${sel(a.vizinho?.lado || "direita", [["direita", "À direita"], ["esquerda", "À esquerda"], ["frente", "Na frente"], ["fundo", "Atrás"]])}</select></label>
       </div>
-      <p class="sub" style="margin-top:4px">Monta a planta da casa no Jardim 3D. Também dá para arrastar os cômodos lá, no modo 📐 Cômodos.</p>
+      <p class="sub" style="margin-top:4px">Monta a planta da casa na aba Casa. Também dá para arrastar os cômodos lá, no modo 📐 Cômodos.</p>
       <p class="aviso">No hemisfério sul, janela para o norte recebe mais sol o ano todo; oeste pega o sol forte da tarde.</p>
       <div class="acoes">${id ? `<button class="btn sec" onclick="JD.app.apagarAmbiente('${id}')">🗑️</button>` : ""}
         <button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="am-ok">Salvar</button></div>
@@ -2284,11 +2285,12 @@ JD.app = {
   // ======================= CLIMA =======================
   tela_clima() {
     const d = this.clima?.daily, c = this.clima?.current;
-    if (!d) return this.render(`<h2>Clima</h2><div class="vazio"><div class="grande">📍</div>Defina seu local para ver a previsão e ajustar as regas.<br><br>
+    if (!d) return this.render(`<button class="btn mini sec voltar" onclick="JD.app.ir('hoje')">‹ Hoje</button><h2>Clima</h2><div class="vazio"><div class="grande">📍</div>Defina seu local para ver a previsão e ajustar as regas.<br><br>
       <button class="btn" onclick="JD.app.tentarLocal(true)">Usar minha localização</button> <button class="btn sec" onclick="JD.app.modalAjustes()">Buscar cidade</button></div>`);
     const dia = (iso) => ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][new Date(iso + "T12:00").getDay()];
     const r = JD.clima.resumo(this.clima);
     this.render(`
+      <button class="btn mini sec voltar" onclick="JD.app.ir('hoje')">‹ Hoje</button>
       <h2>Clima · ${JD.util.esc(this.perfil.local.cidade || "")}</h2>
       <div class="card linha"><div style="font-size:46px">${JD.clima.icone(c.weather_code)}</div>
         <div class="cresce"><b style="font-size:30px">${Math.round(c.temperature_2m)}°C</b><br><span class="sub">umidade ${c.relative_humidity_2m}% · vento ${Math.round(c.wind_speed_10m)} km/h</span></div></div>
@@ -2345,8 +2347,8 @@ JD.app = {
         const a = await JD.ia.lerAdubo(img);
         const ad = { id: JD.util.id(), ...a, foto: img }; delete ad._uso;
         await JD.db.salvar("adubos", ad); await this.recarregar();
-        res.innerHTML = `<div class="card"><b>${JD.util.esc(a.nome)}</b> — NPK ${JD.util.esc(a.npk)}<br><span class="sub">${JD.util.esc(a.doseRecomendada)} · ${JD.util.esc(a.frequencia)}</span><br>✅ Salvo${a.demo ? " (demo)" : ""}</div>`;
-        this.tela_perfil();
+        res.innerHTML = `<div class="card"><b>${JD.util.esc(a.nome)}</b> · NPK ${JD.util.esc(a.npk)}<br><span class="sub">${JD.util.esc(a.doseRecomendada)} · ${JD.util.esc(a.frequencia)}</span><br>✅ Salvo${a.demo ? " (demo)" : ""}</div>`;
+        if (this.tela !== "jardim") this["tela_" + this.tela]();
       } catch (e) { res.innerHTML = `<p class="sub">Falha: ${JD.util.esc(e.message)}</p>`; }
     }, false);
   },
