@@ -120,7 +120,17 @@ JD.ia = {
         else if (/adub/.test(pergunta)) texto += " Na primavera e no verão, adube a cada 30 dias com NPK 10-10-10 diluído, sempre com o substrato úmido.";
         else if (/amarel|mancha|seca|marrom/.test(pergunta)) texto += " Folha amarela ou com ponta seca geralmente vem de excesso de água ou de ar seco. Confira se o vaso drena bem.";
         else if (!nFotos) texto += "posso ajudar com rega, adubo, luz, pragas ou replantio. Se quiser, mande uma foto de perto da parte que preocupa.";
-        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)" };
+        // Pedidos simples de alteração, para testar sem servidor
+        const alteracoes = [], hoje = JD.util.hoje(), ontem = JD.util.somaDias(hoje, -1), data = /ontem/.test(pergunta) ? ontem : hoje;
+        for (const [re, campo] of [[/\breguei\b/, "rega"], [/\badubei\b/, "adubo"], [/\bpodei\b/, "poda"], [/\breplantei\b/, "replantio"]])
+          if (re.test(pergunta)) alteracoes.push({ campo, valor: "", data, resumo: `${campo} em ${data}` });
+        let m;
+        if ((m = /vaso\D{0,20}(\d{1,3})\s*cm/.exec(pergunta))) alteracoes.push({ campo: "vasoDiametroCm", valor: m[1], data: "", resumo: `vaso de ${m[1]} cm` });
+        if ((m = /(cer[aâ]mica|barro|pl[aá]stico)/.exec(pergunta))) alteracoes.push({ campo: "vasoMaterial", valor: JD.busca.norm(m[1]), data: "", resumo: `vaso de ${m[1]}` });
+        if ((m = /(\d+(?:[.,]\d+)?)\s*(m|cm)\s+(?:d[ae]\s+)?janela/.exec(pergunta))) alteracoes.push({ campo: "fonteLuzDistanciaM", valor: m[1] + " " + m[2], data: "", resumo: `a ${m[1]} ${m[2]} da janela` });
+        if ((m = /esp[eé]cie (?:certa |correta )?[eé] ([a-z]+ [a-z-]+)/.exec(pergunta))) alteracoes.push({ campo: "especie", valor: m[1][0].toUpperCase() + m[1].slice(1), data: "", resumo: "espécie" });
+        if (alteracoes.length) texto = `Anotei na ${nome}.`;
+        return { demo: true, texto: texto + "\n\n(resposta de exemplo do modo demo)", alteracoes };
       }
       case "estimarCadastro": { // vaso médio de plástico perto de uma janela à frente da câmera
         const amb = (corpo.ambientes || [])[0];

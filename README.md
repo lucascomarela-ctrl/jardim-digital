@@ -41,6 +41,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
 | Diagnóstico organizado: veredito, problemas ligando sinal, causa e ação com prazo, dados medidos, o que está bem e riscos | ✅ |
+| Chat da planta altera os dados pedidos (espécie, ambiente, vaso, luz, cuidados), com Desfazer e confirmação para trocar a espécie | ✅ |
 | Cadastro com todas as fotos de uma vez, identificação pela planta e pelas folhas e primeiro diagnóstico ao salvar | ✅ (várias fotos na identificação dependem da publicação da função) |
 | Diagnóstico em segundo plano (fila, retomada ao reabrir) e fotos noturnas reconhecidas pelo horário e pelo sol | ✅ |
 | Cadastro pré-preenchido (ambiente, luz e vaso) pelas outras plantas e pelas fotos | ✅ |

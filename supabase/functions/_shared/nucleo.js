@@ -304,20 +304,39 @@ async function conversarClaude(env, corpo) {
     `Use o contexto abaixo (espécie, ambiente, vaso, cuidados registrados, diagnósticos anteriores) e as fotos para responder. ` +
     `Responda em português do Brasil, direto e prático, em até 150 palavras salvo se pedirem detalhe. Pode usar listas com "- " e **negrito**, sem títulos. ` +
     `Não use travessões. Se as fotos não bastarem para concluir, diga qual foto tirar (ex.: verso da folha de perto, substrato, raiz). ` +
-    `Se a dúvida não for sobre plantas ou jardinagem, traga a conversa de volta para a planta.\n\nContexto da planta: ${contexto}`;
+    `Se a dúvida não for sobre plantas ou jardinagem, traga a conversa de volta para a planta.\n\n` +
+    `Você também pode ALTERAR os dados da planta no app, pelo campo "alteracoes", quando a pessoa pedir ou contar um fato sobre ela na ÚLTIMA mensagem ` +
+    `(ex.: "a espécie certa é X", "mudei para a varanda", "o vaso é de cerâmica de 25 cm", "reguei ontem", "está a 1 m da janela", "chama ela de Bia"). ` +
+    `Nunca altere por iniciativa própria nem por sugestão sua; só o que a pessoa disse. Não repita alterações de mensagens anteriores. Sem pedido, "alteracoes" fica vazio.\n` +
+    `Campos e valores: especie = nome científico; apelido = texto; ambiente = id de um item de ambientesDisponiveis (se não existir, não altere e diga que ela precisa cadastrar o ambiente); ` +
+    `vasoDiametroCm = número; vasoMaterial = plastico | barro | ceramica | canteiro; vasoDrenagem = sim | nao; ` +
+    `fonteLuzTipo = janela | porta | varanda | artificial; fonteLuzDistanciaM = número em metros; fonteLuzLado = N | NE | L | SE | S | SO | O | NO (para onde a janela está voltada); ` +
+    `rega, adubo, poda, replantio = registrar o cuidado, com "data" (AAAA-MM-DD, calcule a partir de "hoje" do contexto; nunca no futuro). Nos outros campos, "data" fica vazio. ` +
+    `Em "resumo", descreva a alteração em poucas palavras (ex.: "Vaso: cerâmica"). No texto, confirme o que foi alterado; troca de espécie a pessoa ainda confirma no app.\n\n` +
+    `Contexto da planta: ${contexto}`;
 
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const resp = await client.messages.create({
     model: MODELO,
     max_tokens: CHAT.maxTokens,
-    output_config: { effort: "low" },
+    output_config: { effort: "low", format: { type: "json_schema", schema: ESQUEMA_CHAT } },
     system,
     messages: msgs,
   });
   if (resp.stop_reason === "refusal") throw new Error("a IA preferiu não responder a esta mensagem");
-  const texto = resp.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-  return { texto: texto || "Não consegui responder agora. Tente de novo.", cortada: resp.stop_reason === "max_tokens", _uso: resp.usage };
+  const bruto = resp.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
+  let r;
+  try { r = JSON.parse(bruto); } catch { r = { texto: bruto, alteracoes: [] }; } // resposta cortada: fica só o texto
+  return { texto: String(r.texto || "").trim() || "Não consegui responder agora. Tente de novo.", alteracoes: Array.isArray(r.alteracoes) ? r.alteracoes.slice(0, 8) : [],
+    cortada: resp.stop_reason === "max_tokens", _uso: resp.usage };
 }
+
+// Resposta do chat: o texto e as alterações que a pessoa pediu nos dados da planta
+const CAMPOS_CHAT = ["especie", "apelido", "ambiente", "vasoDiametroCm", "vasoMaterial", "vasoDrenagem", "fonteLuzTipo", "fonteLuzDistanciaM", "fonteLuzLado", "rega", "adubo", "poda", "replantio"];
+const ESQUEMA_CHAT = S({
+  texto: { type: "string", description: "a resposta para a pessoa" },
+  alteracoes: { type: "array", items: S({ campo: { type: "string", enum: CAMPOS_CHAT }, valor: str, data: str, resumo: str }) },
+});
 
 // Até 5 fotos da mesma planta (planta inteira e folhas de perto) numa só consulta: a Pl@ntNet cruza todas.
 // Quando ela fica em dúvida (melhor palpite abaixo de 60% ou nenhum), a IA olha as mesmas fotos com os palpites

@@ -1266,7 +1266,9 @@ JD.app = {
     const fotos = this.fotosDe(p);
     return {
       hoje: JD.util.hoje(), apelido: p.apelido, especie: { nome: esp.nome, cientifico: esp.cient }, cadastradaEm: p.criadoEm, vaso: p.vaso,
-      ambiente: amb ? { nome: amb.nome, tipo: amb.tipo, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : null,
+      ambiente: amb ? { id: amb.id, nome: amb.nome, tipo: amb.tipo, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : null,
+      ambientesDisponiveis: this.dados.ambientes.map((a) => ({ id: a.id, nome: a.nome })),
+      fonteLuz: p.fonteLuz || null,
       cuidados: {
         rega: c.regaPendente ? "nenhuma rega registrada" : { ultima: c.ultimaRega, proxima: c.proxima, intervaloDias: c.intervalo },
         adubo: c.aduboPendente ? "nenhuma adubação registrada" : { ultimo: c.ultimoAdubo, proximo: c.proximoAdubo },
@@ -1296,10 +1298,124 @@ JD.app = {
   },
 
   htmlMensagem(m) {
+    const u = JD.util;
     const fotos = (m.fotos || []).map((img) => `<img src="${img}" alt="foto enviada">`).join("");
-    const corpo = m.papel === "ia" ? this.formatarIA(m.texto || "") : (m.texto ? `<p>${JD.util.esc(m.texto)}</p>` : "");
-    return `<div class="msg ${m.papel === "ia" ? "ia" : "eu"}">${fotos ? `<div class="msg-fotos">${fotos}</div>` : ""}${corpo}
+    const corpo = m.papel === "ia" ? this.formatarIA(m.texto || "") : (m.texto ? `<p>${u.esc(m.texto)}</p>` : "");
+    let alt = "";
+    if ((m.alteracoes || []).length)
+      alt += `<div class="ch-alt${m.desfeito ? " desfeito" : ""}"><b>${m.desfeito ? "↩️ Desfeito" : "✏️ Alterei na planta"}</b>
+        <ul>${m.alteracoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
+        ${m.desfeito ? "" : `<button type="button" class="btn mini sec" data-acao="desfazer" data-msg="${m.id}">↩️ Desfazer</button>`}</div>`;
+    if (m.especiePendente)
+      alt += `<div class="ch-alt pendente"><b>🌿 Trocar a espécie para <i>${u.esc(m.especiePendente.cient)}</i>?</b>
+        <p class="sub">A ficha, a rega, os alertas e a miniatura 3D passam a seguir a espécie nova, e o diagnóstico é refeito.</p>
+        <div class="acoes" style="justify-content:flex-start;margin-top:6px"><button type="button" class="btn mini" data-acao="especie-sim" data-msg="${m.id}">Trocar</button>
+        <button type="button" class="btn mini sec" data-acao="especie-nao" data-msg="${m.id}">Manter como está</button></div></div>`;
+    if (m.especieResposta) alt += `<div class="ch-alt desfeito"><b>${u.esc(m.especieResposta)}</b></div>`;
+    if ((m.naoAplicadas || []).length) alt += `<p class="sub">⚠️ Não consegui alterar: ${m.naoAplicadas.map((x) => u.esc(x)).join("; ")}</p>`;
+    return `<div class="msg ${m.papel === "ia" ? "ia" : "eu"}">${fotos ? `<div class="msg-fotos">${fotos}</div>` : ""}${corpo}${alt}
       ${m.demo ? '<span class="tag">demo</span>' : ""}</div>`;
+  },
+
+  // ---------- Alterações pedidas no chat ----------
+  // Aplica na planta o que a IA entendeu do pedido. Devolve { feitas: [texto], naoAplicadas: [texto], antes, eventos: [ids], especie }
+  // "antes" guarda só os campos mexidos, para o Desfazer. Troca de espécie não é aplicada aqui: volta em "especie" para a pessoa confirmar.
+  async aplicarAlteracoesChat(p, lista) {
+    const u = JD.util, S = JD.sol, r = { feitas: [], naoAplicadas: [], antes: {}, eventos: [], especie: null };
+    const guardar = (k) => { if (!(k in r.antes)) r.antes[k] = p[k] === undefined ? null : JSON.parse(JSON.stringify(p[k])); };
+    const mats = { plastico: "plástico", barro: "barro", ceramica: "cerâmica", canteiro: "canteiro" };
+    const nomeCuidado = { rega: "Rega", adubo: "Adubo", poda: "Poda", replantio: "Replantio" };
+    let mudouPlanta = false;
+    for (const a of lista || []) {
+      const valor = String(a.valor ?? "").trim(), rot = a.resumo || `${a.campo}: ${valor}`;
+      try {
+        switch (a.campo) {
+          case "especie": {
+            const esp = this.especieDa(p);
+            if (valor && JD.busca.norm(valor) !== JD.busca.norm(esp.cient || "")) r.especie = { cient: valor };
+            break;
+          }
+          case "apelido":
+            if (!valor) throw 0;
+            guardar("apelido"); p.apelido = valor.slice(0, 60); r.feitas.push(`Apelido: ${p.apelido}`); mudouPlanta = true; break;
+          case "ambiente": {
+            const amb = this.dados.ambientes.find((x) => x.id === valor) || this.dados.ambientes.find((x) => JD.busca.norm(x.nome) === JD.busca.norm(valor));
+            if (!amb) throw 0;
+            if (amb.id === p.ambienteId) break;
+            guardar("ambienteId"); guardar("pos"); p.ambienteId = amb.id; delete p.pos;
+            r.feitas.push(`Ambiente: ${amb.nome}`); mudouPlanta = true;
+            r.eventos.push({ tipo: "mudanca", detalhe: `mudou para ${amb.nome} (pelo chat)` });
+            break;
+          }
+          case "vasoDiametroCm": case "vasoMaterial": case "vasoDrenagem": {
+            const v = { ...(p.vaso || { diametroCm: 20, material: "plastico", drenagem: true }) };
+            if (a.campo === "vasoDiametroCm") { const n = Math.round(parseFloat(valor.replace(",", "."))); if (!(n >= 3 && n <= 300)) throw 0; v.diametroCm = n; r.feitas.push(`Vaso: ${n} cm`); }
+            if (a.campo === "vasoMaterial") { const k = JD.busca.norm(valor).replace(/[^a-z]/g, ""); if (!mats[k]) throw 0; v.material = k; r.feitas.push(`Vaso: ${mats[k]}`); }
+            if (a.campo === "vasoDrenagem") { v.drenagem = !/^n/i.test(valor); r.feitas.push(v.drenagem ? "Vaso com furo de drenagem" : "Vaso sem furo de drenagem"); }
+            guardar("vaso"); p.vaso = v; mudouPlanta = true;
+            break;
+          }
+          case "fonteLuzTipo": case "fonteLuzDistanciaM": case "fonteLuzLado": {
+            const f = { ...(p.fonteLuz || { tipo: "janela", distanciaM: null }) };
+            if (a.campo === "fonteLuzTipo") { if (!S.FONTES[valor]) throw 0; f.tipo = valor; if (valor === "artificial") delete f.lado; r.feitas.push(`Fonte de luz: ${S.FONTES[valor].nome}`); }
+            if (a.campo === "fonteLuzDistanciaM") { const d = u.lerMetros(valor); if (d == null) throw 0; f.distanciaM = d; r.feitas.push(`Distância até a luz: ${u.metros(d)}`); }
+            if (a.campo === "fonteLuzLado") { const k = valor.toUpperCase(); if (!(k in S.RUMO4)) throw 0; f.lado = k; r.feitas.push(`Janela voltada para ${S.nomePonto[k]}`); }
+            guardar("fonteLuz"); p.fonteLuz = f; mudouPlanta = true;
+            break;
+          }
+          case "rega": case "adubo": case "poda": case "replantio": {
+            const data = /^\d{4}-\d{2}-\d{2}$/.test(a.data || "") ? a.data : u.hoje();
+            if (data > u.hoje()) throw 0;
+            r.eventos.push({ tipo: a.campo, data, detalhe: "informado no chat" });
+            r.feitas.push(`${nomeCuidado[a.campo]} registrada em ${u.dataBR(data)}`.replace("Adubo registrada", "Adubo registrado").replace("Replantio registrada", "Replantio registrado"));
+            break;
+          }
+          default: throw 0;
+        }
+      } catch { r.naoAplicadas.push(rot); }
+    }
+    if (mudouPlanta) await JD.db.salvar("plantas", this.limpa(p));
+    const ids = [];
+    for (const e of r.eventos) {
+      const ev = { id: u.id(), plantaId: p.id, data: u.hoje(), ...e };
+      await JD.db.salvar("eventos", ev); ids.push(ev.id);
+      if (["rega", "adubo", "poda", "replantio"].includes(e.tipo) && e.data === u.hoje()) await JD.game.ganhar(e.tipo, this.perfil);
+    }
+    r.eventos = ids;
+    return r;
+  },
+
+  // Desfazer: volta os campos guardados e apaga os registros criados
+  async desfazerAlteracoesChat(msg) {
+    const p = this.dados.plantas.find((x) => x.id === msg.plantaId);
+    if (p && msg.antes) {
+      for (const [k, v] of Object.entries(msg.antes)) { if (v === null) delete p[k]; else p[k] = v; }
+      await JD.db.salvar("plantas", this.limpa(p));
+    }
+    for (const id of msg.eventosCriados || []) await JD.db.apagar("eventos", id);
+    await JD.db.salvar("eventos", { ...msg, desfeito: true });
+    await this.recarregar();
+  },
+
+  // Troca de espécie confirmada no chat: mesma lógica do "Editar dados"
+  async trocarEspecieChat(msg) {
+    const u = JD.util, p = this.dados.plantas.find((x) => x.id === msg.plantaId);
+    if (!p || !msg.especiePendente) return;
+    const esp = this.especieDa(p), cient = msg.especiePendente.cient;
+    const local = JD.busca.porCientifico(cient);
+    const r = await this.fichaDaEscolha(local ? { esp: local } : { livre: { cient, nome: cient } });
+    const nova = r.especieId ? JD.especiePorId(r.especieId) : JD.especieDeFicha(r.ficha);
+    const antes = { especieId: p.especieId ?? null, ficha: p.ficha ? JSON.parse(JSON.stringify(p.ficha)) : null, especieAnterior: p.especieAnterior || null };
+    p.especieAnterior = { nome: esp.nome, cient: esp.cient, em: u.hoje() };
+    p.especieId = r.especieId; if (r.ficha) p.ficha = r.ficha; else delete p.ficha;
+    await JD.db.salvar("plantas", this.limpa(p));
+    const ev = { id: u.id(), plantaId: p.id, tipo: "mudanca", data: u.hoje(), detalhe: `espécie corrigida pelo chat: ${esp.nome} → ${nova.nome} (${nova.cient})` };
+    await JD.db.salvar("eventos", ev);
+    const { especiePendente, ...resto } = msg;
+    await JD.db.salvar("eventos", { ...resto, alteracoes: [...(msg.alteracoes || []), `Espécie: ${nova.nome} (${nova.cient})`],
+      antes: { ...(msg.antes || {}), ...antes }, eventosCriados: [...(msg.eventosCriados || []), ev.id] });
+    await this.recarregar();
+    if (this.fotosDe(p).length) await this.reanalisar(p.id);
   },
 
   modalChat(id) {
@@ -1307,7 +1423,7 @@ JD.app = {
     let anexos = [], enviando = false;
     this.modal(`
       <div class="linha">${this.thumb(p)}<div class="cresce"><h2 style="margin:0">💬 ${u.esc(p.apelido)}</h2>
-        <p class="sub">Pergunte o que quiser sobre ela. A IA conhece a espécie, o ambiente, os cuidados e os diagnósticos.</p></div></div>
+        <p class="sub">Pergunte o que quiser ou peça para mudar os dados dela (espécie, ambiente, vaso, luz, "reguei ontem"). A IA conhece a espécie, o ambiente, os cuidados e os diagnósticos.</p></div></div>
       <div class="chat" id="ch-lista" aria-live="polite"></div>
       <div class="ch-anexos" id="ch-anexos"></div>
       <label class="ch-galeria"><input type="checkbox" id="ch-gal"> Guardar as fotos enviadas também na galeria da planta</label>
@@ -1326,6 +1442,24 @@ JD.app = {
         : `<div class="msg ia"><p>Oi! Sou a IA do Jardim. Me conte o que está acontecendo com a ${u.esc(p.apelido)} ou mande fotos (até ${this.CHAT_MAX_FOTOS} por mensagem) que eu olho com você.</p></div>`) + extra;
       lista.scrollTop = lista.scrollHeight;
     };
+    // Botões das alterações (Desfazer, confirmar espécie)
+    lista.addEventListener("click", async (ev) => {
+      const b = ev.target.closest("button[data-acao]");
+      if (!b || b.disabled) return;
+      const msg = this.mensagensChat(id).find((m) => m.id === b.dataset.msg);
+      if (!msg) return;
+      b.disabled = true;
+      try {
+        if (b.dataset.acao === "desfazer") { await this.desfazerAlteracoesChat(msg); u.toast("Alteração desfeita"); }
+        if (b.dataset.acao === "especie-sim") { b.textContent = "Trocando…"; await this.trocarEspecieChat(msg); u.toast("Espécie trocada"); }
+        if (b.dataset.acao === "especie-nao") {
+          const { especiePendente, ...resto } = msg;
+          await JD.db.salvar("eventos", { ...resto, especieResposta: `Espécie mantida (${this.especieDa(this.dados.plantas.find((x) => x.id === id)).cient})` });
+          await this.recarregar();
+        }
+      } catch (e) { u.toast("Não consegui: " + (e?.message || e)); }
+      desenhar();
+    });
     const desenharAnexos = () => {
       this.$("#ch-anexos").innerHTML = anexos.map((a, i) => `<div class="ch-mfoto"><img src="${a.img}" alt=""><button type="button" class="ch-x" data-i="${i}" aria-label="Tirar esta foto"><i>✕</i></button></div>`).join("");
       this.$("#ch-anexos").querySelectorAll(".ch-x").forEach((b) => (b.onclick = () => { anexos.splice(+b.dataset.i, 1); desenharAnexos(); }));
@@ -1366,7 +1500,15 @@ JD.app = {
         const fotosPlanta = [];
         for (const f of this.fotosDe(p).slice(-3).reverse()) fotosPlanta.push({ imagem: await JD.ia.reduzirDataUrl(f.img, 512), tipo: f.tipo });
         const r = await JD.ia.conversar(await this.contextoChat(p), mensagens, fotosPlanta);
-        await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo: "chat", papel: "ia", texto: r.texto + (r.cortada ? "\n(resposta cortada; peça para continuar)" : ""), demo: !!r.demo, data: u.hoje(), criadoEm: Date.now() });
+        const msgIA = { id: u.id(), plantaId: id, tipo: "chat", papel: "ia", texto: r.texto + (r.cortada ? "\n(resposta cortada; peça para continuar)" : ""), demo: !!r.demo, data: u.hoje(), criadoEm: Date.now() };
+        if ((r.alteracoes || []).length) {
+          const atual = this.dados.plantas.find((x) => x.id === id);
+          const a = await this.aplicarAlteracoesChat(atual, r.alteracoes);
+          if (a.feitas.length) Object.assign(msgIA, { alteracoes: a.feitas, antes: a.antes, eventosCriados: a.eventos });
+          if (a.naoAplicadas.length) msgIA.naoAplicadas = a.naoAplicadas;
+          if (a.especie) msgIA.especiePendente = a.especie;
+        }
+        await JD.db.salvar("eventos", msgIA);
         await this.recarregar();
         desenhar();
       } catch (e) {
