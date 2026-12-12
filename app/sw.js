@@ -1,8 +1,8 @@
 // Service worker: guarda o app para abrir offline. Mudou arquivos? Suba a VERSAO.
-const VERSAO = "jd-v0.1.38";
+const VERSAO = "jd-v0.1.39";
 const ARQUIVOS = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/apple-touch-icon.png",
-  "js/util.js", "js/db.js", "js/especies.js", "js/catalogo.js", "js/clima.js", "js/magnetico.js", "js/sol.js", "js/sensores.js", "js/rega.js", "js/ia.js", "js/miniaturas.js", "js/sync.js", "js/gamificacao.js", "js/texturas.js", "js/casa.js", "js/moveis.js", "js/plantas3d.js", "js/jardim3d.js", "js/editorCasa.js", "js/vistoria.js", "js/app.js",
+  "js/util.js", "js/db.js", "js/especies.js", "js/catalogo.js", "js/clima.js", "js/magnetico.js", "js/sol.js", "js/sensores.js", "js/rega.js", "js/ia.js", "js/miniaturas.js", "js/sync.js", "js/avisos.js", "js/gamificacao.js", "js/texturas.js", "js/casa.js", "js/moveis.js", "js/plantas3d.js", "js/jardim3d.js", "js/editorCasa.js", "js/vistoria.js", "js/app.js",
   "https://unpkg.com/three@0.147.0/build/three.min.js",
   "https://unpkg.com/three@0.147.0/examples/js/controls/OrbitControls.js",
 ];
@@ -39,5 +39,23 @@ self.addEventListener("fetch", (e) => {
     if (!guardado) return daRede;
     const espera = new Promise((ok) => setTimeout(() => ok(guardado), 3000));
     return Promise.race([daRede.catch(() => guardado), espera]);
+  })());
+});
+
+// Avisos diários: o servidor manda { titulo, corpo, url }; tocar no aviso abre (ou traz para frente) o app no Hoje
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { corpo: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || "🌿 Jardim", {
+    body: d.corpo || "Veja as tarefas de hoje.", icon: "icons/icon-192.png", badge: "icons/icon-192.png",
+    tag: "jardim-dia", renotify: true, data: { url: d.url || "./" },
+  }));
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (janelas.length) return janelas[0].focus();
+    return self.clients.openWindow(new URL(e.notification.data?.url || "./", self.registration.scope).href);
   })());
 });

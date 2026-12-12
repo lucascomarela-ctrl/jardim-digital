@@ -455,7 +455,8 @@ async function tratar(request, env) {
     const origem = origemPermitida(request, env);
     // Conta única: os servidores do Treino e do Prumo conferem a sessão por aqui. Chamada de servidor não tem
     // "Origin" (navegador sempre manda), e a rota só responde com uma sessão válida, então não gasta cota de IA.
-    const deServidor = rota === "conta/sessao" && !request.headers.get("Origin");
+    // O agendamento dos avisos (avisos/enviar) também chama sem "Origin"; a rota exige a chave secreta do projeto.
+    const deServidor = (rota === "conta/sessao" || rota === "avisos/enviar") && !request.headers.get("Origin");
     if (!origem && !deServidor) return json({ erro: "origem não permitida" }, 403);
     const cors = cabecalhosCors(origem);
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });

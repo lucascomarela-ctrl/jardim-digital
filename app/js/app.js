@@ -34,6 +34,7 @@ JD.app = {
     const atrasadas = this.agenda.filter((i) => i.data < JD.util.hoje()).length;
     if (this.dados.plantas.length) await JD.game.atualizarSequencia(this.perfil, atrasadas);
     this.atualizarTopo();
+    JD.avisos?.atualizar();
   },
 
   atualizarTopo() {
@@ -79,6 +80,7 @@ JD.app = {
       ${!this.dados.plantas.length ? `<div class="vazio"><div class="grande">🪴</div><p>Nenhuma planta ainda.<br>Fotografe a primeira para começar.</p>
           <button class="btn" onclick="JD.app.modalNovaPlanta()">📷 Adicionar planta</button></div>` : ""}
       ${partida}
+      ${this.convidarAvisos()}
       ${this.dados.plantas.length && nada && !partida ? `<div class="card vazio"><div class="grande">✅</div>Tudo em dia! Próxima rega: ${this.proximaGeral()}</div>` : ""}
       ${tarefas.length ? `<div class="card"><h3>🩺 O diagnóstico pediu (${tarefas.length})</h3>
           ${tarefas.map((t) => this.itemTarefaDiag(t)).join("")}</div>` : ""}
@@ -2536,6 +2538,47 @@ JD.app = {
     };
   },
 
+  // ---------- Avisos diários ----------
+  blocoAvisos(msg = "") {
+    const A = JD.avisos, imp = A.impedimento();
+    const corpo = A.ligado()
+      ? `<p class="sub">Ligado neste aparelho: todo dia às 8h chega um aviso com as regas, os adubos e o que o diagnóstico pediu. Sem tarefas, não chega nada.</p>
+        <div class="acoes" style="justify-content:flex-start"><button class="btn mini sec" id="av-teste">📨 Mandar um teste</button><button class="btn mini sec" id="av-desligar">Desligar</button></div>`
+      : imp ? `<p class="sub">${JD.util.esc(imp)}</p>`
+      : `<p class="sub">Receba às 8h um aviso com as tarefas do dia, sem precisar abrir o app.</p>
+        <div class="acoes" style="justify-content:flex-start"><button class="btn mini" id="av-ligar">🔔 Ligar avisos</button></div>`;
+    return corpo + `<p class="sub" id="av-msg" aria-live="polite">${JD.util.esc(msg)}</p>`;
+  },
+  ligarAvisos() {
+    const alvo = this.$("#aj-avisos");
+    if (!alvo) return;
+    const redesenhar = (m) => { alvo.innerHTML = this.blocoAvisos(m); this.ligarAvisos(); };
+    const rodar = (id, fn, ok) => { const b = alvo.querySelector(id); if (b) b.onclick = async () => {
+      b.disabled = true; alvo.querySelector("#av-msg").textContent = "Um momento…";
+      try { const r = await fn(); redesenhar(ok(r)); } catch (e) { redesenhar("Não deu: " + (e?.message || e)); }
+    }; };
+    rodar("#av-ligar", () => JD.avisos.ligar(), () => "Pronto! Toque em \"Mandar um teste\" para conferir.");
+    rodar("#av-desligar", () => JD.avisos.desligar(), () => "Avisos desligados neste aparelho.");
+    rodar("#av-teste", () => JD.avisos.testar(), (r) => r.enviados ? "Teste enviado. Deve chegar em alguns segundos." : `O teste não saiu${r.erro ? ": " + r.erro : ""}.`);
+  },
+  convidarAvisos() {
+    const A = JD.avisos;
+    if (!this.dados.plantas.length || A.ligado() || this.perfil.avisosDispensado || A.impedimento()) return "";
+    return `<div class="card convite-avisos"><div class="linha"><span class="cresce"><b>🔔 Aviso às 8h com as tarefas do dia?</b><br><span class="sub">Chega no celular, sem abrir o app.</span></span></div>
+      <div class="acoes" style="justify-content:flex-start;margin-top:8px"><button class="btn mini" onclick="JD.app.ligarAvisosHoje(this)">Ligar avisos</button>
+        <button class="btn mini sec" onclick="JD.app.dispensarAvisos()">Agora não</button></div></div>`;
+  },
+  async ligarAvisosHoje(b) {
+    b.disabled = true;
+    try { await JD.avisos.ligar(); JD.util.toast("🔔 Avisos ligados para as 8h"); }
+    catch (e) { JD.util.toast(String(e?.message || e)); }
+    this.tela_hoje();
+  },
+  async dispensarAvisos() {
+    this.perfil.avisosDispensado = true; await JD.db.gravar("perfil", this.perfil);
+    JD.util.toast("Ok. Dá para ligar depois em ⚙️ Ajustes."); this.tela_hoje();
+  },
+
   // ======================= AJUSTES =======================
   // Atualização do app: o service worker novo assume sozinho (skipWaiting + claim). Quando ele assume, a
   // página recarrega para usar os arquivos novos; se houver uma janela aberta, espera ela fechar para não
@@ -2577,6 +2620,8 @@ JD.app = {
       <div id="aj-res"></div>
       <h3 style="margin:16px 0 6px">☁️ Conta e cópia no servidor</h3>
       <div id="aj-conta">${this.blocoConta(JD.sync.avisoConta || "")}</div>
+      <h3 style="margin:16px 0 6px">🔔 Avisos diários</h3>
+      <div id="aj-avisos">${this.blocoAvisos()}</div>
       <label>URL do servidor de IA <small>(vazio = padrão do app; "demo" = modo demo)</small><input id="aj-worker" placeholder="https://SEU-PROJETO.supabase.co/functions/v1/ia" value="${JD.util.esc(p.workerUrl || "")}"></label>
       <div class="acoes" style="justify-content:flex-start">
         <button class="btn mini sec" id="aj-exp">⬇️ Exportar backup</button>
@@ -2585,6 +2630,7 @@ JD.app = {
       <div class="acoes"><button class="btn sec" onclick="JD.app.fechar()">Cancelar</button><button class="btn" id="aj-ok">Salvar</button></div>
     `);
     this.ligarConta(); JD.sync.avisoConta = "";
+    this.ligarAvisos();
     this.versaoApp().then((v) => { const el = this.$("#aj-versao"); if (el) el.textContent = v; });
     this.$("#aj-buscar").onclick = async () => {
       const lista = await JD.clima.buscarCidade(this.$("#aj-cidade").value);

@@ -18,6 +18,9 @@
 //   fotos/faltando  { hashes }         → { faltando }
 //   fotos/enviar    { hash, imagem }   → { ok }
 //   fotos/baixar    { hash }           → { imagem }
+//   avisos/chave    {}                 → { chave }   (chave pública VAPID para o app se inscrever)
+//   avisos/inscrever { inscricao, agenda, fusoMin } · avisos/cancelar { endpoint } · avisos/agenda { agenda, fusoMin } · avisos/testar {}
+//   avisos/enviar   { forcar? }        → { relatorio }  (só o agendamento, com a chave secreta do projeto)
 // As rotas dados/* e fotos/* exigem "Authorization: Bearer <token da sessão>".
 
 const BUCKET = "jardim-dados";
@@ -192,9 +195,137 @@ async function fotoBaixar(env, uid, corpo) {
   return { imagem: `data:${data.type || "image/jpeg"};base64,${btoa(bin)}` };
 }
 
+
+// ---------------- Avisos diários (Web Push) ----------------
+// usuarios/<id>/avisos.json = { inscricoes: [PushSubscription], agenda: { "AAAA-MM-DD": { r, a, t, nomes } }, fusoMin, atualizado, ultimoEnvio }
+// O app calcula a agenda dos próximos 14 dias (o motor de rega fica só no app) e manda sempre que ela muda.
+// Um agendamento do GitHub Actions chama avisos/enviar às 8h com a chave secreta do projeto.
+let webpush; // injetado pelo index.ts (npm:web-push)
+const MAX_INSCRICOES = 5;
+
+function prepararPush(env) {
+  if (!webpush) throw new ErroHttp(501, "envio de avisos indisponível neste servidor");
+  if (!env.VAPID_PUBLICA || !env.VAPID_PRIVADA) throw new ErroHttp(503, "chaves dos avisos ainda não cadastradas (publique de novo)");
+  webpush.setVapidDetails(env.VAPID_CONTATO || "https://github.com/lucascomarela-ctrl/jardim-digital", env.VAPID_PUBLICA, env.VAPID_PRIVADA);
+}
+
+const caminhoAvisos = (uid) => `usuarios/${uid}/avisos.json`;
+function limparAgenda(agenda) {
+  const out = {};
+  for (const [d, v] of Object.entries(agenda || {}).slice(0, 20)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !v) continue;
+    out[d] = { r: +v.r || 0, a: +v.a || 0, t: +v.t || 0, nomes: (Array.isArray(v.nomes) ? v.nomes : []).slice(0, 3).map((n) => String(n).slice(0, 40)) };
+  }
+  return out;
+}
+
+async function avisosInscrever(env, uid, corpo) {
+  const ins = corpo.inscricao;
+  if (!ins || !/^https:\/\//.test(String(ins.endpoint || "")) || !ins.keys?.p256dh || !ins.keys?.auth) throw new ErroHttp(400, "inscrição inválida");
+  const sb = admin(env); await garantirBucket(sb);
+  const doc = await lerJson(sb, caminhoAvisos(uid));
+  const lista = (doc.inscricoes || []).filter((x) => x.endpoint !== ins.endpoint);
+  doc.inscricoes = [...lista, { endpoint: ins.endpoint, keys: { p256dh: ins.keys.p256dh, auth: ins.keys.auth } }].slice(-MAX_INSCRICOES);
+  if (corpo.agenda) doc.agenda = limparAgenda(corpo.agenda);
+  doc.fusoMin = Number.isFinite(+corpo.fusoMin) ? +corpo.fusoMin : -180;
+  doc.atualizado = Date.now();
+  await gravarJson(sb, caminhoAvisos(uid), doc);
+  return { ok: true, aparelhos: doc.inscricoes.length };
+}
+
+async function avisosCancelar(env, uid, corpo) {
+  const sb = admin(env); await garantirBucket(sb);
+  const doc = await lerJson(sb, caminhoAvisos(uid));
+  doc.inscricoes = (doc.inscricoes || []).filter((x) => x.endpoint !== corpo.endpoint);
+  await gravarJson(sb, caminhoAvisos(uid), doc);
+  return { ok: true, aparelhos: doc.inscricoes.length };
+}
+
+async function avisosAgenda(env, uid, corpo) {
+  const sb = admin(env); await garantirBucket(sb);
+  const doc = await lerJson(sb, caminhoAvisos(uid));
+  if (!(doc.inscricoes || []).length) return { ok: true, aparelhos: 0 };
+  doc.agenda = limparAgenda(corpo.agenda);
+  if (Number.isFinite(+corpo.fusoMin)) doc.fusoMin = +corpo.fusoMin;
+  doc.atualizado = Date.now();
+  await gravarJson(sb, caminhoAvisos(uid), doc);
+  return { ok: true, aparelhos: doc.inscricoes.length };
+}
+
+// Texto do aviso do dia a partir da agenda. null = nada a fazer (não manda aviso)
+function textoDoDia(doc, data) {
+  const item = doc.agenda?.[data];
+  if (!item) return doc.agenda && Object.keys(doc.agenda).length ? null : { titulo: "🌿 Jardim", corpo: "Abra o app para ver as tarefas de hoje." };
+  const partes = [];
+  if (item.r) partes.push(`💧 regar ${item.r}${item.nomes?.length ? ` (${item.nomes.join(", ")}${item.r > item.nomes.length ? "…" : ""})` : ""}`);
+  if (item.a) partes.push(`🧪 adubar ${item.a}`);
+  if (item.t) partes.push(`🩺 ${item.t} do diagnóstico`);
+  if (!partes.length) return null;
+  return { titulo: "🌿 Jardim: tarefas de hoje", corpo: partes.join(" · ") };
+}
+
+async function enviarPara(sb, uid, doc, msg) {
+  const vivas = [], resultado = { enviados: 0, falhas: 0 };
+  for (const ins of doc.inscricoes || []) {
+    try {
+      await webpush.sendNotification(ins, JSON.stringify({ ...msg, url: "./" }), { TTL: 12 * 3600, urgency: "normal" });
+      vivas.push(ins); resultado.enviados++;
+    } catch (e) {
+      // 404/410: o aparelho desinscreveu (app apagado ou permissão tirada). Outros erros: mantém e tenta amanhã.
+      if (e?.statusCode !== 404 && e?.statusCode !== 410) vivas.push(ins);
+      resultado.falhas++; resultado.erro = String(e?.body || e?.message || e).slice(0, 200);
+    }
+  }
+  if (vivas.length !== (doc.inscricoes || []).length) { doc.inscricoes = vivas; await gravarJson(sb, caminhoAvisos(uid), doc); }
+  return resultado;
+}
+
+async function avisosTestar(env, uid) {
+  prepararPush(env);
+  const sb = admin(env); await garantirBucket(sb);
+  const doc = await lerJson(sb, caminhoAvisos(uid));
+  if (!(doc.inscricoes || []).length) throw new ErroHttp(400, "nenhum aparelho com avisos ligados");
+  const hoje = new Date(Date.now() + (doc.fusoMin ?? -180) * 60000).toISOString().slice(0, 10);
+  const msg = textoDoDia(doc, hoje) || { titulo: "🌿 Jardim", corpo: "Tudo em dia hoje. Os avisos estão funcionando." };
+  return await enviarPara(sb, uid, doc, { ...msg, titulo: msg.titulo + " (teste)" });
+}
+
+// Só o agendamento chama: precisa da chave secreta do projeto (service_role ou sb_secret).
+// Confere primeiro com as chaves do ambiente da função; se não bater (a função pode receber a chave em outro
+// formato), pergunta ao Auth do próprio projeto: a lista de usuários só responde a uma chave secreta.
+async function chaveDoServidor(request, env) {
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) throw new ErroHttp(401, "só o agendamento pode enviar avisos");
+  const json = (s) => { try { return JSON.parse(s || "{}"); } catch { return {}; } };
+  const validas = [env.SUPABASE_SERVICE_ROLE_KEY, ...Object.values(json(env.SUPABASE_SECRET_KEYS))].filter(Boolean);
+  if (validas.includes(token)) return;
+  const r = await fetch(`${env.SUPABASE_URL}/auth/v1/admin/users?per_page=1`, { headers: { apikey: token, Authorization: `Bearer ${token}` } }).catch(() => null);
+  if (!r || !r.ok) throw new ErroHttp(401, "só o agendamento pode enviar avisos");
+}
+
+async function avisosEnviar(env, corpo) {
+  prepararPush(env);
+  const sb = admin(env); await garantirBucket(sb);
+  const { data: pastas } = await sb.storage.from(BUCKET).list("usuarios", { limit: 1000 });
+  const relatorio = [];
+  for (const pasta of pastas || []) {
+    const uid = pasta.name, doc = await lerJson(sb, caminhoAvisos(uid));
+    if (!(doc.inscricoes || []).length) continue;
+    const hoje = new Date(Date.now() + (doc.fusoMin ?? -180) * 60000).toISOString().slice(0, 10);
+    if (doc.ultimoEnvio === hoje && !corpo.forcar) { relatorio.push({ uid: uid.slice(0, 8), pulado: "já enviado hoje" }); continue; }
+    const msg = textoDoDia(doc, hoje);
+    if (!msg) { relatorio.push({ uid: uid.slice(0, 8), pulado: "nada a fazer" }); continue; }
+    const r = await enviarPara(sb, uid, doc, msg);
+    doc.ultimoEnvio = hoje; await gravarJson(sb, caminhoAvisos(uid), doc);
+    relatorio.push({ uid: uid.slice(0, 8), ...r });
+  }
+  return { ok: true, relatorio };
+}
+
 // Devolve o mapa de rotas que o núcleo (nucleo.js) chama: (corpo, request, env) → objeto JSON
-export function criarRotasDados(createClient) {
+export function criarRotasDados(createClient, libPush) {
   criarCliente = createClient;
+  webpush = libPush;
   const comUsuario = (fn) => async (corpo, request, env) => fn(env, (await usuarioDo(request, env)).id, corpo);
   return {
     "conta/opcoes": async (_corpo, _req, env) => opcoesLogin(env),
@@ -255,5 +386,11 @@ export function criarRotasDados(createClient) {
     "fotos/faltando": comUsuario(fotosFaltando),
     "fotos/enviar": comUsuario(fotoEnviar),
     "fotos/baixar": comUsuario(fotoBaixar),
+    "avisos/chave": async (_corpo, _req, env) => ({ chave: env.VAPID_PUBLICA || null }),
+    "avisos/inscrever": comUsuario(avisosInscrever),
+    "avisos/cancelar": comUsuario(avisosCancelar),
+    "avisos/agenda": comUsuario(avisosAgenda),
+    "avisos/testar": comUsuario(avisosTestar),
+    "avisos/enviar": async (corpo, request, env) => { await chaveDoServidor(request, env); return avisosEnviar(env, corpo || {}); },
   };
 }
