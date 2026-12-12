@@ -232,3 +232,28 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .esp-chip.buscar{flex-basis:100%;text-align:center}
 input[type=search]{-webkit-appearance:none;appearance:none}
 input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
+
+/* Diagnóstico organizado: veredito, problemas (sinal → causa → ação), local, o que está bem, riscos */
+.diag-topo{display:flex;gap:12px;align-items:flex-start;margin-top:10px}
+.diag-nota{flex:none;width:64px;height:64px;border-radius:50%;border:4px solid var(--cor);display:grid;place-content:center;text-align:center;line-height:1}
+.diag-nota b{font:700 22px var(--fd);color:var(--cor)}.diag-nota small{font-size:10.5px;color:var(--dim)}
+.diag-veredito{margin:0 0 4px;font-weight:600;color:var(--tx)}
+.tag.diag-urg-alta{color:var(--ruim);border-color:rgba(255,107,107,.5)}
+.tag.diag-urg-media{color:var(--alerta);border-color:rgba(255,138,101,.5)}
+.tag.diag-urg-baixa{color:var(--adubo);border-color:rgba(242,193,78,.4)}
+.tag.diag-urg-nenhuma{color:var(--acc-tx);border-color:var(--acc)}
+.diag-sec{font:600 14px var(--fd);margin:16px 0 6px;color:var(--tx2)}
+.diag-prob{background:var(--card2);border:1px solid var(--line);border-left:4px solid var(--adubo);border-radius:12px;padding:10px 12px;margin-top:8px}
+.diag-prob.grav-alta{border-left-color:var(--ruim)}.diag-prob.grav-media{border-left-color:var(--alerta)}.diag-prob.grav-baixa{border-left-color:var(--adubo)}
+.diag-prob-tit{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.diag-prob p{margin:6px 0 0;font-size:14px;color:var(--tx2)}
+.diag-rot{display:inline-block;font-size:12px;font-weight:700;color:var(--dim);min-width:64px}
+.diag-acao{color:var(--tx)!important}
+.tag.quando-hoje{color:var(--ruim);border-color:rgba(255,107,107,.5)}
+.tag.quando-esta-semana{color:var(--adubo);border-color:rgba(242,193,78,.4)}
+.diag-medido{font-size:13px;color:var(--dim);margin:4px 0 0}
+.diag-ok{margin:12px 0 0;color:var(--acc-tx);font-weight:600}
+.diag-bons{list-style:none;padding:0;margin:4px 0;color:var(--tx2)}
+.diag-bons li::before{content:"✓ ";color:var(--acc)}
+.diag-risco{display:flex;flex-direction:column;gap:2px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.diag-risco:first-of-type{border-top:0}

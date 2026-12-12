@@ -980,7 +980,13 @@ JD.app = {
     const noturnas = fotosIA.filter((f) => f.luzNatural && f.luzNatural !== "dia").length;
     const usadas = d._fotos || fotosIA.length;
     delete d._uso; delete d._fotos;
-    if (ant) p.diagnosticos = [...(p.diagnosticos || []), { data: ant.data, saude: ant.saude, urgencia: ant.urgencia, resumo: ant.resumo, acoes: ant.acoes, fotos: ant.fotos }].slice(-10);
+    // Formato novo (problemas ligando sinal, causa e ação): preenche os campos antigos para histórico, chat e comparação
+    if (Array.isArray(d.problemas)) {
+      d.sinais = d.problemas.map((x) => x.sinal); d.causasProvaveis = d.problemas.map((x) => x.causa); d.acoes = d.problemas.map((x) => x.acao);
+    }
+    // O que foi medido (não é palpite da IA): distância até a luz, luz relativa, sol direto
+    if (posicao) d.medidas = { fonte: posicao.fonte, distanciaM: posicao.distanciaM, luzRelativaPct: posicao.luzRelativaPct, nivel: posicao.nivelEstimadoNaPlanta, solHoje: posicao.solDiretoNaPlantaHoras?.hoje ?? null };
+    if (ant) p.diagnosticos = [...(p.diagnosticos || []), { data: ant.data, saude: ant.saude, urgencia: ant.urgencia, resumo: ant.resumo, acoes: ant.acoes, fotos: ant.fotos, ...(ant.problemas ? { problemas: ant.problemas.map((x) => x.titulo) } : {}) }].slice(-10);
     this.juntarFotos(p, novas, "inteira");
     // Ids das fotos da galeria que já passaram pela IA (para avisar quando houver fotos novas)
     const ids = new Set(fotosIA.map((f) => f.id).filter(Boolean));
@@ -1003,18 +1009,53 @@ JD.app = {
           <button class="btn mini" onclick="JD.app.tentarDiagDeNovo('${p.id}')">🔄 Tentar agora</button></div>` : "";
     if (!d) return estado;
     const ants = (p.diagnosticos || []).slice().reverse();
-    return `${estado}<div class="card"><h3>🩺 Último diagnóstico · ${u.dataBR(d.data)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
-      <p class="sub">Saúde ${d.saude}/100 · urgência ${u.esc(d.urgencia || "?")} · ${d.fotos || 1} foto(s)</p>
-      ${d.fotosNoite ? `<p class="sub">🌙 ${d.fotosNoite} foto(s) tirada(s) à noite ou no fim do dia, com luz artificial: a luz do local foi avaliada pela distância até a janela, pela orientação e pelas horas de sol, não pela foto.</p>` : ""}
-      ${(d.acoes || []).length ? `<b>O que fazer</b><ul class="lista">${d.acoes.map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>` : ""}
-      <details><summary>Ver sinais, causas e local</summary>
-        <b>Sinais</b><ul class="lista">${(d.sinais || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-        <b>Causas prováveis</b><ul class="lista">${(d.causasProvaveis || []).map((x) => `<li>${u.esc(x)}</li>`).join("")}</ul>
-        ${d.localComentario ? `<p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p>` : ""}
-      </details>
-      ${ants.length ? `<details><summary>Diagnósticos anteriores (${ants.length})</summary>
+    const historico = ants.length ? `<details><summary>Diagnósticos anteriores (${ants.length})</summary>
         ${ants.map((a) => `<div class="hist-diag"><b>${u.dataBR(a.data)} · saúde ${a.saude}/100</b><span class="sub">${u.esc(a.resumo || "")}</span></div>`).join("")}
-      </details>` : ""}
+      </details>` : "";
+    const noite = d.fotosNoite ? `<p class="sub">🌙 ${d.fotosNoite} foto(s) tirada(s) à noite ou no fim do dia, com luz artificial: a luz do local foi avaliada pela distância até a janela, pela orientação e pelas horas de sol, não pela foto.</p>` : "";
+    const lista = (xs) => (xs || []).map((x) => `<li>${u.esc(x)}</li>`).join("");
+    const urg = { nenhuma: "sem urgência", baixa: "urgência baixa", media: "urgência média", alta: "urgência alta" };
+    const evo = { melhorou: "📈 melhorou", piorou: "📉 piorou", igual: "➖ igual ao anterior" };
+    const topo = `<div class="diag-topo">
+        <div class="diag-nota" style="--cor:${u.corSaude(d.saude)}"><b>${d.saude}</b><small>/100</small></div>
+        <div class="cresce"><p class="diag-veredito">${u.esc(d.resumo || "")}</p>
+          <span class="tag diag-urg-${u.esc(d.urgencia || "")}">${urg[d.urgencia] || "urgência ?"}</span>${evo[d.evolucao] ? `<span class="tag">${evo[d.evolucao]}</span>` : ""}</div>
+      </div>`;
+    const cab = `<h3>🩺 Diagnóstico · ${u.dataBR(d.data)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
+      <p class="sub">${d.fotos || 1} foto(s) analisadas</p>`;
+
+    // Diagnóstico antigo (antes de 12/12/2026): listas soltas, mostradas como antes
+    if (!Array.isArray(d.problemas)) {
+      return `${estado}<div class="card">${cab}${topo}${noite}
+        ${(d.acoes || []).length ? `<b>O que fazer</b><ul class="lista">${lista(d.acoes)}</ul>` : ""}
+        <details><summary>Ver sinais, causas e local</summary>
+          <b>Sinais</b><ul class="lista">${lista(d.sinais)}</ul>
+          <b>Causas prováveis</b><ul class="lista">${lista(d.causasProvaveis)}</ul>
+          ${d.localComentario ? `<p>${d.localAdequado ? "✅" : "⚠️"} <b>Local:</b> ${u.esc(d.localComentario)}</p>` : ""}
+        </details>${historico}</div>`;
+    }
+
+    const ordem = { alta: 0, media: 1, baixa: 2 };
+    const probs = d.problemas.slice().sort((a, b) => (ordem[a.gravidade] ?? 3) - (ordem[b.gravidade] ?? 3));
+    const certeza = { alta: "certeza alta", media: "certeza média", baixa: "certeza baixa" };
+    const grav = { alta: "grave", media: "moderado", baixa: "leve" };
+    const m = d.medidas;
+    const medidas = m ? `<p class="diag-medido">📏 <b>Medido:</b> ${u.esc(m.fonte || "fonte de luz")} a ${u.metros(m.distanciaM)}, chega ~${m.luzRelativaPct}% da luz de junto dela (${u.esc(m.nivel || "")})${m.solHoje != null ? `, ${m.solHoje} h de sol direto hoje` : ""}.</p>` : "";
+    return `${estado}<div class="card">${cab}${topo}${noite}
+      ${probs.length ? `<h4 class="diag-sec">O que precisa de atenção (${probs.length})</h4>
+        ${probs.map((x, i) => `<div class="diag-prob grav-${u.esc(x.gravidade)}">
+          <div class="diag-prob-tit"><b>${i + 1}. ${u.esc(x.titulo)}</b><span class="tag">${grav[x.gravidade] || ""}</span></div>
+          <p><span class="diag-rot">👁️ Sinal</span> ${u.esc(x.sinal)}${x.base ? ` <small class="sub">(${u.esc(x.base)})</small>` : ""}</p>
+          <p><span class="diag-rot">🔎 Causa</span> ${u.esc(x.causa)} <small class="sub">(${certeza[x.certeza] || "certeza ?"})</small></p>
+          <p class="diag-acao"><span class="diag-rot">✅ Fazer</span> ${u.esc(x.acao)} <span class="tag quando-${(x.quando || "").replace(/\s/g, "-")}">${u.esc(x.quando || "")}</span></p>
+        </div>`).join("")}`
+        : `<p class="diag-ok">✅ Nenhum problema visível agora.</p>`}
+      <h4 class="diag-sec">Local e luz</h4>
+      <p>${d.localAdequado ? "✅" : "⚠️"} ${u.esc(d.localComentario || "")}</p>${medidas}
+      ${(d.pontosBons || []).length ? `<h4 class="diag-sec">O que está bem</h4><ul class="diag-bons">${lista(d.pontosBons)}</ul>` : ""}
+      ${(d.riscos || []).length ? `<h4 class="diag-sec">Para ficar de olho <small class="sub">(sem sinal por enquanto)</small></h4>
+        ${d.riscos.map((r) => `<div class="diag-risco"><b>${u.esc(r.titulo)}</b><span class="sub">${u.esc(r.porque)}</span><span>🛡️ ${u.esc(r.prevencao)}</span></div>`).join("")}` : ""}
+      ${historico}
     </div>`;
   },
 

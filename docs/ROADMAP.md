@@ -11,6 +11,8 @@
 - [x] Distância da planta até a janela, porta, varanda ou lâmpada: luz relativa, nível estimado e horas de sol direto que alcançam a planta; usada na rega, nos alertas, na ficha e no diagnóstico (12/12/2026).
 - [x] Reanalisar com IA usando todas as fotos da planta (até 12), com histórico dos diagnósticos anteriores (12/12/2026).
 - [x] Diagnóstico com as fotos já enviadas, escolhidas na tela, mais as novas opcionais (até 12) (12/12/2026).
+- [x] Diagnóstico organizado por problema (sinal, causa, ação, prazo), com o que está bem e riscos separados (12/12/2026).
+- [ ] Ações do diagnóstico virarem tarefas na agenda e ajustarem rega e alertas.
 - [x] Chat com a IA por planta: dúvidas com fotos, contexto da planta e conversa sincronizada (12/12/2026).
 - [x] Cadastro com todas as fotos de uma vez, identificação com até 5 fotos, primeiro diagnóstico ao salvar e campos com "carregando" (12/12/2026).
 - [x] Diagnóstico em segundo plano com fila e retomada; horário e luz natural de cada foto para a IA (12/12/2026).
