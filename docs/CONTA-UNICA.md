@@ -55,3 +55,13 @@ projeto). Para valer, precisa de um remetente próprio:
 - A entrada com Google no app instalado no iPhone precisa ser testada no aparelho depois de ligar o provedor.
 - Uma mesma pessoa com o mesmo e-mail no Google e no e-mail com senha cai na mesma conta (o Supabase junta
   quando o e-mail está confirmado).
+
+## Modelos de e-mail (14/12/2026)
+
+No painel do Supabase (Authentication, Emails), os links dos modelos não usam `{{ .ConfirmationURL }}`: o provedor de e-mail
+(Outlook, Hotmail) abre os links para conferir e gastava o código antes da pessoa. O link só abre o app e o código é gasto depois do toque.
+
+- Reset password: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=recovery">Escolher nova senha</a>` (rota `conta/senha-pelo-link`)
+- Confirm sign up: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=signup">Confirmar e-mail</a>` (rota `conta/verificar`)
+
+O Site URL do projeto é o endereço do Jardim, então os dois links abrem o Jardim, também para contas criadas no Treino ou no Próspero.

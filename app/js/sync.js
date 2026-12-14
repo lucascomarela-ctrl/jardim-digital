@@ -36,15 +36,18 @@ JD.sync = {
   // Lê, limpa o endereço (para a sessão não ficar no histórico) e devolve { access, refresh, expira } ou { erro }.
   _lerVolta() {
     const h = (location.hash || "").replace(/^#/, "");
-    if (!/(^|&)(access_token|error_description|error)=/.test(h)) return null;
+    if (!/(^|&)(access_token|error_description|error|th)=/.test(h)) return null;
     const p = new URLSearchParams(h);
     history.replaceState(null, "", location.pathname + location.search);
+    // Link novo dos e-mails: traz só um código (#th=...&tipo=recovery ou signup), gasto depois do toque da pessoa
+    if (p.get("th")) return { th: p.get("th"), tipo: p.get("tipo") === "recovery" ? "recovery" : "signup" };
     if (p.get("access_token") && p.get("refresh_token"))
       return { access: p.get("access_token"), refresh: p.get("refresh_token"), expira: Number(p.get("expires_at")) || 0, tipo: p.get("type") || "" };
     return { erro: p.get("error_description") || p.get("error") || "não foi possível entrar", codigo: p.get("error_code") || p.get("error") || "" };
   },
 
   async _entrarComVolta(v) {
+    if (v.th) { this.linkEmail = { th: v.th, tipo: v.tipo }; return; } // a tela da conta abre e pede o toque
     if (v.erro) {
       // Link do e-mail vencido ou já usado (o Auth responde em inglês): frase clara e a tela da conta aberta
       if (/otp_expired|access_denied/.test(v.codigo) || /expired|invalid/i.test(v.erro)) this.avisoConta = "⚠️ O link do e-mail venceu ou já foi usado. Peça outro em Esqueci a senha.";
@@ -89,8 +92,32 @@ JD.sync = {
 
   // Esqueci a senha: o servidor manda um e-mail com um link que volta para este app já conectado.
   recuperarSenha(email) { return this._post("conta/recuperar", { email, voltar: location.origin + location.pathname }, false); },
-  get pedirNovaSenha() { return (this.conta?.novaSenhaAte || 0) > Date.now(); },
+  get pedirNovaSenha() { return this.linkEmail?.tipo === "recovery" || (this.conta?.novaSenhaAte || 0) > Date.now(); },
+  // Guarda a sessão que o servidor devolveu (confirmação do e-mail, senha nova pelo link)
+  async _receberSessao(sessao) {
+    const mesmo = this.conta?.uid === sessao.uid;
+    this.conta = { ...(mesmo ? this.conta : {}), ...sessao, desde: mesmo ? this.conta.desde || 0 : 0, ultimoEnvio: mesmo ? this.conta.ultimoEnvio || 0 : 0 };
+    delete this.conta.novaSenhaAte;
+    await this._guardarConta();
+    this.estado = "ok"; this.erro = "";
+    this._ligarRotina();
+    this.sincronizar().catch(() => {});
+  },
+  // Gasta o código do link do e-mail no servidor. Link vencido: esquece o código, para a tela voltar ao login.
+  async _usarLink(rota, corpo) {
+    try { const r = await this._post(rota, { th: this.linkEmail.th, ...corpo }, false); this.linkEmail = null; return r; }
+    catch (e) { if (/venceu|usado/i.test(e.message)) this.linkEmail = null; throw e; }
+  },
+  // Link de confirmação do cadastro: confirma o e-mail e entra
+  async confirmarEmail() { await this._receberSessao((await this._usarLink("conta/verificar", {})).sessao); },
   async trocarSenha(senha, atual) {
+    if (this.linkEmail?.tipo === "recovery") {
+      const r = await this._usarLink("conta/senha-pelo-link", { senha });
+      await this._receberSessao(r.sessao);
+      // O servidor recusou a senha depois de gastar o link: a pessoa já está dentro e escolhe outra
+      if (r.aviso) { this.conta.novaSenhaAte = Date.now() + 3600000; await this._guardarConta(); throw new Error(r.aviso); }
+      return;
+    }
     await this._post("conta/nova-senha", { senha, atual });
     if (this.conta) { delete this.conta.novaSenhaAte; await this._guardarConta(); }
   },

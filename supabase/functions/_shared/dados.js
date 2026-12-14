@@ -10,6 +10,8 @@
 //   conta/criar     { email, senha, voltar } → { sessao } ou { confirmar: true }   (limite de contas: MAX_CONTAS)
 //   conta/reenviar  { email, voltar }  → { ok }       (manda de novo o e-mail de confirmação)
 //   conta/recuperar { email, voltar }  → { ok }       (manda o e-mail com o link para criar outra senha)
+//   conta/verificar { th }             → { sessao }   (confirma o cadastro com o código do link do e-mail)
+//   conta/senha-pelo-link { th, senha } → { sessao, aviso? } (grava a senha nova com o código do link "esqueci a senha")
 //   conta/nova-senha { senha, atual } + Authorization → { ok }   (grava a senha nova; pede a atual, menos para quem veio do link do e-mail)
 //   conta/sessao    {} + Authorization → { uid, email }   (confere a sessão que voltou do Google ou do link do e-mail)
 //   conta/entrar    { email, senha }   → { sessao }
@@ -358,6 +360,24 @@ export function criarRotasDados(createClient, libPush) {
       if (error && /rate|seconds/i.test(error.message)) throw new ErroHttp(429, "aguarde um minuto antes de pedir outro e-mail");
       if (error) console.warn("conta/recuperar:", error.message);
       return { ok: true }; // a mesma resposta com ou sem conta, para não revelar quem tem cadastro
+    },
+    // Links dos e-mails (modelos do Supabase com {{ .TokenHash }}): o link só abre o app; o código é gasto aqui,
+    // depois do toque da pessoa. Assim o leitor de links do provedor de e-mail (Outlook, Hotmail) não gasta o link antes.
+    "conta/verificar": async (corpo, _req, env) => {
+      const { data, error } = await publico(env).auth.verifyOtp({ token_hash: String(corpo.th || ""), type: "email" });
+      if (error || !data?.session) throw new ErroHttp(400, "o link do e-mail venceu ou já foi usado; peça outro e-mail");
+      return { sessao: sessao(data.session) };
+    },
+    "conta/senha-pelo-link": async (corpo, _req, env) => {
+      const senha = String(corpo.senha || "");
+      if (senha.length < 8) throw new ErroHttp(400, "a senha precisa de pelo menos 8 caracteres");
+      const { data, error } = await publico(env).auth.verifyOtp({ token_hash: String(corpo.th || ""), type: "recovery" });
+      if (error || !data?.session) throw new ErroHttp(400, "o link do e-mail venceu ou já foi usado; peça outro em Esqueci a senha");
+      const { error: recusada } = await admin(env).auth.admin.updateUserById(data.session.user.id, { password: senha });
+      // O link já foi gasto: a pessoa entra mesmo assim e escolhe outra senha na tela da conta
+      if (recusada) return { sessao: sessao(data.session), aviso: /weak|short|least/i.test(recusada.message) ? "escolha uma senha mais forte" : recusada.message };
+      try { await admin(env).auth.admin.signOut(data.session.access_token, "others"); } catch {}
+      return { sessao: sessao(data.session) };
     },
     "conta/nova-senha": async (corpo, request, env) => {
       const u = await usuarioDo(request, env), senha = String(corpo.senha || "");
