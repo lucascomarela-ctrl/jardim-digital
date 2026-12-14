@@ -31,7 +31,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Rega, adubo e poda ficam pendentes até a pessoa registrar | ✅ |
 | Sem zoom do iPhone ao tocar nos campos de texto | ✅ |
 | Login (e-mail e senha) e dados salvos no servidor, sincronizados entre aparelhos | ✅ (Supabase Auth + Storage) |
-| Esqueci a senha e troca de senha | ✅ (o e-mail depende do envio ligado no Supabase) |
+| Esqueci a senha e troca de senha | ✅ (e-mail próprio pelo Resend; o link só gasta o código depois do toque) |
 | Supabase não pausa por falta de uso (consulta automática 2x por semana pelo GitHub Actions) | ✅ |
 | Cadastro de planta sem rolagem lateral no iPhone e Salvar com aviso de erro e nova tentativa | ✅ |
 | Distância da planta até a janela ou fonte de luz: estima a luz e o sol direto que chegam nela e entra na rega, nos alertas e no diagnóstico | ✅ |
