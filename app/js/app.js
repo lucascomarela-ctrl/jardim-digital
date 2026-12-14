@@ -23,7 +23,7 @@ JD.app = {
     this.processarDiagnosticos();
     window.addEventListener("online", () => { this._diagFalhou?.clear(); this.processarDiagnosticos(); });
     document.getElementById("pill-nuvem").addEventListener("click", () => this.modalAjustes());
-    JD.sync.iniciar().then(() => { JD.sync._avisarTela(); if (JD.sync.pedirNovaSenha || JD.sync.linkEmail || JD.sync.avisoConta) this.modalAjustes(); });
+    JD.sync.iniciar().then(() => { JD.sync._avisarTela(); if (JD.sync.pedirNovaSenha || JD.sync.linkEmail || JD.sync.avisoConta) { this.modalAjustes(); this.$("#aj-conta")?.previousElementSibling?.scrollIntoView({ block: "start" }); } });
   },
 
   async recarregar() {
@@ -2421,9 +2421,13 @@ JD.app = {
     const msg = `<div id="aj-conta-msg" class="sub" role="status" style="color:var(--tx);font-size:15px;margin-top:8px">${u.esc(aviso)}</div>`;
     if (!S.disponivel()) return `<p class="sub">A cópia no servidor funciona no app publicado (com o servidor ligado). Aqui os dados ficam só neste aparelho.</p>`;
     // Veio pelo link de um e-mail: o código só é gasto no toque (o leitor de links do provedor de e-mail não gasta antes)
-    if (S.linkEmail?.tipo === "recovery") {
-      return `<p class="sub">Você veio pelo link do e-mail. Escolha a senha nova: ela vale para o Jardim, o Treino e o Próspero.</p>
+    // Aparelho conectado em outra conta: avisa antes, porque ao continuar ele passa para a conta do link
+    const L = S.linkEmail, outra = L && S.logado() && (!L.email || L.email !== String(S.conta.email || "").toLowerCase())
+      ? `<p class="sub" style="color:var(--tx)">⚠️ Este aparelho está conectado como <b>${u.esc(S.conta.email)}</b>. Ao continuar, ele passa para a conta do link${L.email ? " (" + u.esc(L.email) + ")" : ""} e o que está aqui é enviado para ela.</p>` : "";
+    if (L?.tipo === "recovery") {
+      return `<p class="sub">Você veio pelo link do e-mail. Escolha a senha nova${L.email ? " de <b>" + u.esc(L.email) + "</b>" : ""}: ela vale para o Jardim, o Treino e o Próspero.</p>${outra}
         <div id="aj-troca">
+          <input type="email" autocomplete="username" value="${u.esc(L.email || "")}" hidden>
           <label>Nova senha<input id="aj-nova" type="password" autocomplete="new-password" enterkeyhint="go"></label>
           <small class="aviso" style="display:block">8 caracteres ou mais.</small>
           <label class="linha" style="min-height:44px"><input type="checkbox" id="aj-ver" style="width:22px;height:22px;flex:none;margin:0"> Mostrar a senha</label>
@@ -2433,7 +2437,7 @@ JD.app = {
         <button class="btn-link" id="aj-largar-link">Agora não</button>`;
     }
     if (S.linkEmail) {
-      return `<p class="sub">Falta um toque para confirmar o seu e-mail e entrar na conta.</p>
+      return `<p class="sub">Falta um toque para confirmar o seu e-mail${L.email ? " (<b>" + u.esc(L.email) + "</b>)" : ""} e entrar na conta.</p>${outra}
         ${msg}
         <button class="btn larga" id="aj-confirmar">Confirmar e-mail</button>
         <button class="btn-link" id="aj-largar-link">Agora não</button>`;
@@ -2529,12 +2533,16 @@ JD.app = {
         if (this._salvandoSenha) return;
         const senha = this.$("#aj-nova").value, peloLink = S.pedirNovaSenha, comCodigo = !!S.linkEmail, atual = peloLink ? "" : this.$("#aj-atual").value;
         if (!peloLink && !atual) { msg("⚠️ Informe a senha atual."); this.$("#aj-atual").focus(); return; }
-        if (senha.length < 8) { msg("⚠️ A senha nova precisa de 8 caracteres ou mais."); return; }
+        if (senha.length < 8) { msg("⚠️ A senha nova precisa de 8 caracteres ou mais."); this.$("#aj-nova").focus(); return; }
         this.$("#aj-nova").blur(); msg("Salvando a senha…"); travar(true); this._salvandoSenha = true;
         try { await S.trocarSenha(senha, atual); redesenhar("✅ Senha nova salva. Ela vale para o Jardim, o Treino e o Próspero. Entre com ela nos apps instalados."); }
         catch (e) {
           // Link vencido (volta a tela de entrar) ou senha recusada depois de entrar (volta a tela da conta): redesenha
-          if (comCodigo && !S.linkEmail) { this._salvandoSenha = false; redesenhar("⚠️ " + frase(e)); return; }
+          if (comCodigo && !S.linkEmail) {
+            this._salvandoSenha = false;
+            redesenhar(S.logado() && !S.pedirNovaSenha && /venceu/.test(e.message) ? "⚠️ O link do e-mail venceu ou já foi usado. Você continua conectado: use Trocar a senha, ou saia da conta e peça outro e-mail em Esqueci a senha." : "⚠️ " + frase(e));
+            return;
+          }
           travar(false);
           msg(/sessão expirada/i.test(e.message) ? "⚠️ O link venceu. Toque em Sair da conta e peça outro e-mail em Esqueci a senha." : "⚠️ " + frase(e));
         }
@@ -2543,14 +2551,14 @@ JD.app = {
       this.$("#aj-salvar-senha").onclick = salvar;
       this.$("#aj-nova").onkeydown = (ev) => { if (ev.key === "Enter") salvar(); };
       if (this.$("#aj-atual")) this.$("#aj-atual").onkeydown = (ev) => { if (ev.key === "Enter") this.$("#aj-nova").focus(); };
-      if (S.pedirNovaSenha && !this.$("#aj-conta-msg").textContent) msg("Você voltou pelo link do e-mail. Escolha a senha nova.");
+      if (S.pedirNovaSenha && !S.linkEmail && !this.$("#aj-conta-msg").textContent) msg("Você voltou pelo link do e-mail. Escolha a senha nova.");
     }
     if (this.$("#aj-confirmar")) this.$("#aj-confirmar").onclick = async () => {
       msg("Confirmando…"); travar(true);
       try { await S.confirmarEmail(); redesenhar("✅ E-mail confirmado. Conta conectada."); }
-      catch (e) { if (S.linkEmail) { travar(false); msg("⚠️ " + frase(e)); } else redesenhar("⚠️ " + frase(e) + " Se já confirmou antes, é só entrar com e-mail e senha."); }
+      catch (e) { if (S.linkEmail) { travar(false); msg("⚠️ " + frase(e)); } else redesenhar(/venceu/.test(e.message) ? "⚠️ Este link já foi usado ou venceu. Se você já confirmou o e-mail, é só entrar com e-mail e senha." : "⚠️ " + frase(e)); }
     };
-    if (this.$("#aj-largar-link")) this.$("#aj-largar-link").onclick = () => { S.linkEmail = null; redesenhar(""); };
+    if (this.$("#aj-largar-link")) this.$("#aj-largar-link").onclick = () => { S.linkEmail = null; redesenhar("O link do e-mail continua valendo: é só tocar nele de novo quando quiser."); };
     if (this.$("#aj-sinc")) this.$("#aj-sinc").onclick = async () => {
       msg("Enviando…"); travar(true);
       let aviso;

@@ -375,7 +375,7 @@ export function criarRotasDados(createClient, libPush) {
       if (error || !data?.session) throw new ErroHttp(400, "o link do e-mail venceu ou já foi usado; peça outro em Esqueci a senha");
       const { error: recusada } = await admin(env).auth.admin.updateUserById(data.session.user.id, { password: senha });
       // O link já foi gasto: a pessoa entra mesmo assim e escolhe outra senha na tela da conta
-      if (recusada) return { sessao: sessao(data.session), aviso: /weak|short|least/i.test(recusada.message) ? "escolha uma senha mais forte" : recusada.message };
+      if (recusada) return { sessao: sessao(data.session), aviso: /weak|short|least/i.test(recusada.message) ? "escolha uma senha mais forte" : /different|same/i.test(recusada.message) ? "escolha uma senha diferente da anterior" : "o servidor não aceitou essa senha; escolha outra" };
       try { await admin(env).auth.admin.signOut(data.session.access_token, "others"); } catch {}
       return { sessao: sessao(data.session) };
     },

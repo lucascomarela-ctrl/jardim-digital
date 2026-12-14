@@ -61,7 +61,7 @@ projeto). Para valer, precisa de um remetente próprio:
 No painel do Supabase (Authentication, Emails), os links dos modelos não usam `{{ .ConfirmationURL }}`: o provedor de e-mail
 (Outlook, Hotmail) abre os links para conferir e gastava o código antes da pessoa. O link só abre o app e o código é gasto depois do toque.
 
-- Reset password: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=recovery">Escolher nova senha</a>` (rota `conta/senha-pelo-link`)
-- Confirm sign up: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=signup">Confirmar e-mail</a>` (rota `conta/verificar`)
+- Reset password: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=recovery&email={{ .Email }}">Escolher nova senha</a>` (rota `conta/senha-pelo-link`)
+- Confirm sign up: `<a href="{{ .SiteURL }}#th={{ .TokenHash }}&tipo=signup&email={{ .Email }}">Confirmar e-mail</a>` (rota `conta/verificar`)
 
 O Site URL do projeto é o endereço do Jardim, então os dois links abrem o Jardim, também para contas criadas no Treino ou no Próspero.

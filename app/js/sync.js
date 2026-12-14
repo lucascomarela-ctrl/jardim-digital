@@ -37,17 +37,17 @@ JD.sync = {
   _lerVolta() {
     const h = (location.hash || "").replace(/^#/, "");
     if (!/(^|&)(access_token|error_description|error|th)=/.test(h)) return null;
-    const p = new URLSearchParams(h);
+    const p = new URLSearchParams(h.replace(/&amp;/g, "&")); // há leitor de e-mail que escreve o & como &amp;
     history.replaceState(null, "", location.pathname + location.search);
     // Link novo dos e-mails: traz só um código (#th=...&tipo=recovery ou signup), gasto depois do toque da pessoa
-    if (p.get("th")) return { th: p.get("th"), tipo: p.get("tipo") === "recovery" ? "recovery" : "signup" };
+    if (p.get("th")) return { th: p.get("th"), tipo: p.get("tipo") === "recovery" ? "recovery" : "signup", email: (p.get("email") || "").trim().toLowerCase() };
     if (p.get("access_token") && p.get("refresh_token"))
       return { access: p.get("access_token"), refresh: p.get("refresh_token"), expira: Number(p.get("expires_at")) || 0, tipo: p.get("type") || "" };
     return { erro: p.get("error_description") || p.get("error") || "não foi possível entrar", codigo: p.get("error_code") || p.get("error") || "" };
   },
 
   async _entrarComVolta(v) {
-    if (v.th) { this.linkEmail = { th: v.th, tipo: v.tipo }; return; } // a tela da conta abre e pede o toque
+    if (v.th) { this.linkEmail = { th: v.th, tipo: v.tipo, email: v.email }; return; } // a tela da conta abre e pede o toque
     if (v.erro) {
       // Link do e-mail vencido ou já usado (o Auth responde em inglês): frase clara e a tela da conta aberta
       if (/otp_expired|access_denied/.test(v.codigo) || /expired|invalid/i.test(v.erro)) this.avisoConta = "⚠️ O link do e-mail venceu ou já foi usado. Peça outro em Esqueci a senha.";
@@ -105,8 +105,16 @@ JD.sync = {
   },
   // Gasta o código do link do e-mail no servidor. Link vencido: esquece o código, para a tela voltar ao login.
   async _usarLink(rota, corpo) {
-    try { const r = await this._post(rota, { th: this.linkEmail.th, ...corpo }, false); this.linkEmail = null; return r; }
-    catch (e) { if (/venceu|usado/i.test(e.message)) this.linkEmail = null; throw e; }
+    const L = this.linkEmail;
+    try { const r = await this._post(rota, { th: L.th, ...corpo }, false); this.linkEmail = null; return r; }
+    catch (e) {
+      if (/venceu|usado/i.test(e.message)) {
+        this.linkEmail = null;
+        // Uma tentativa anterior ficou sem resposta (rede caiu, app suspenso): pode ter dado certo no servidor
+        if (L.semResposta) throw new Error(L.tipo === "recovery" ? "a senha pode já ter sido salva na tentativa anterior. Tente entrar com a senha nova; se não der, peça outro e-mail em Esqueci a senha" : "o e-mail pode já ter sido confirmado na tentativa anterior. Tente entrar com e-mail e senha");
+      } else if (!/\d caracteres/.test(e.message)) L.semResposta = true;
+      throw e;
+    }
   },
   // Link de confirmação do cadastro: confirma o e-mail e entra
   async confirmarEmail() { await this._receberSessao((await this._usarLink("conta/verificar", {})).sessao); },
