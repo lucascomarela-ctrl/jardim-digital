@@ -1,5 +1,8 @@
 # Changelog
 
+## 17/12/2026
+- Servidor de IA: rota nova `refeicao` para a página Dieta do app Treino (mesma origem github.io). Recebe até 3 fotos da mesma refeição e um texto opcional, devolve os alimentos com porção em gramas, medida caseira, kcal, proteína, carboidrato, gordura e fibra (Tabela TACO), mais uma observação frente ao objetivo. Mesmo modelo (Claude Haiku 5.5) e mesmas regras de custo das outras rotas.
+
 ## 14/12/2026
 - Links dos e-mails que não vencem sozinhos: o link de "Esqueci a senha" chegava como vencido no iPhone (e-mail do Hotmail), sinal de que o código de uso único foi gasto antes do toque (o provedor de e-mail abre os links para conferir). Agora o link só abre o app com um código (`#th=...&tipo=recovery` ou `signup`) e o código é gasto no servidor depois do toque: "Salvar nova senha" (rota `conta/senha-pelo-link`, grava a senha e já entra) ou "Confirmar e-mail" (rota `conta/verificar`). Os modelos de e-mail do Supabase passam a usar `{{ .SiteURL }}#th={{ .TokenHash }}&tipo=...`. O formato antigo do link continua aceito. Envio de e-mail próprio ligado (Resend, remetente nao-responda@comarela.app) e modelos em português. Service worker `jd-v0.1.40`.
 

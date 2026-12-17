@@ -9,6 +9,7 @@
 //   POST /vistoria     { imagens [{ imagem, rumo }], tipo, outros } → uma leitura por parede: medidas, aberturas, móveis e para onde cada porta leva
 //   POST /estimarCadastro { imagens, ambientes, rumos? } → vaso, fonte de luz e distância, cômodo provável (pré-preenche o cadastro)
 //   POST /chat         { planta, mensagens, fotosPlanta? } → { texto } (conversa sobre uma planta, com fotos)
+//   POST /refeicao     { imagens (até 3), nota?, tipo?, objetivo?, meta?, consumido? } → alimentos com porção e macros (app Treino, página Dieta)
 // "imagem" = data URL JPEG já reduzida no aparelho (≤ 1024 px). "imagens" = [{ imagem, tipo }], até 12 no diagnóstico e 6 no ambiente.
 
 // O SDK da Anthropic é injetado por quem usa o núcleo (npm: no Supabase, pacote na Cloudflare).
@@ -162,9 +163,33 @@ const ESQUEMAS = {
       objetos: { type: "array", items: S({ nome: str, posicao: POSICAO_FOTO, larguraM: num, profundidadeM: num, alturaM: num }) },
     }) },
   }),
+  // App Treino (página Dieta): alimentos de uma refeição com porção estimada e macronutrientes
+  refeicao: S({
+    itens: { type: "array", items: S({
+      nome: { type: "string", description: "alimento em português do Brasil, com o preparo (ex.: \"arroz branco cozido\", \"peito de frango grelhado\")" },
+      porcaoG: { type: "number", description: "peso estimado da porção em gramas (ou ml para bebidas)" },
+      medida: { type: "string", description: "medida caseira equivalente (ex.: \"4 colheres de sopa\", \"1 filé médio\")" },
+      kcal: num, proteinaG: num, carboidratoG: num, gorduraG: num, fibraG: num,
+      confianca: { type: "string", enum: ["alta", "media", "baixa"], description: "quanto dá para ter certeza do alimento e da porção pela foto" },
+    }) },
+    descricao: { type: "string", description: "nome curto da refeição (ex.: \"Arroz, feijão, frango e salada\")" },
+    observacao: { type: "string", description: "uma ou duas frases curtas sobre a refeição frente ao objetivo e à meta do dia, em tom de parceiro de treino, sem sermão" },
+    duvidas: { type: "string", description: "o que não deu para ver e pode mudar a conta (óleo, molho, açúcar, o que está escondido); vazio se nada" },
+  }),
 };
 
 const PROMPTS = {
+  refeicao: (b) =>
+    `Você é nutricionista esportivo no Brasil. Identifique cada alimento desta refeição` + (b.tipo ? ` (${String(b.tipo).slice(0, 30)})` : "") + ` e estime a porção em gramas. ` +
+    `As fotos (até 3) são da MESMA refeição, de ângulos diferentes: não conte o mesmo alimento duas vezes. ` +
+    `Estime o peso pelo tamanho do prato (prato raso comum tem 26 cm), dos talheres, copos e mãos. ` +
+    `Calcule kcal, proteína, carboidrato, gordura e fibra de cada item pela Tabela TACO (ou USDA quando não houver na TACO), já considerando o preparo ` +
+    `e o óleo ou manteiga provável do preparo (fritura, refogado). Não invente alimento que não aparece.\n` +
+    (b.nota ? `O que a pessoa escreveu sobre a refeição (vale mais que a foto para quantidades e ingredientes): ${String(b.nota).slice(0, 600)}\n` : "") +
+    (b.objetivo ? `Objetivo atual: ${String(b.objetivo).slice(0, 80)}.\n` : "") +
+    (b.meta ? `Meta do dia: ${JSON.stringify(b.meta).slice(0, 300)}.\n` : "") +
+    (b.consumido ? `Já consumido hoje antes desta refeição: ${JSON.stringify(b.consumido).slice(0, 300)}.\n` : "") +
+    `Números coerentes: kcal ≈ 4 × proteína + 4 × carboidrato + 9 × gordura. Sem foto, use só o texto. Português do Brasil correto, frases curtas, sem travessões.`,
   vistoria: (b) =>
     `Estas fotos foram tiradas do meio de um cômodo (${b.tipo || "cômodo"}), uma por parede, girando para a direita (sentido horário visto de cima). ` +
     `Para cada foto descreva a parede que ela mostra: comprimento de canto a canto, janelas, portas, portas de vidro e vãos, com a posição ao longo da parede como aparece na foto, ` +
@@ -232,7 +257,7 @@ const PROMPTS = {
 
 const ROTULO_FOTO = { inteira: "planta inteira", folhas: "folhas de perto", local: "local e iluminação (panorâmica)", geral: "visão geral", janela: "janela / entrada de luz", parede: "outra parede ou canto", piso: "piso e plantas", outra: "outra" };
 const LUZ_FOTO = { dia: "com luz do dia", "crepúsculo": "no crepúsculo (pouca luz natural, provável luz artificial)", noite: "à noite (luz artificial ou flash)" };
-const MAX_IMAGENS = { estimarCadastro: 3, diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
+const MAX_IMAGENS = { refeicao: 3, estimarCadastro: 3, diagnostico: 12, ambiente: 6, plantaCasa: 1, vistoria: 4 };
 
 async function perguntarClaude(env, tipo, corpo) {
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
