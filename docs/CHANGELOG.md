@@ -1,5 +1,8 @@
 # Changelog
 
+## 20/12/2026
+- Rota `refeicao` (Dieta do Treino): devolve `alcoolG` por item e a conta de kcal passa a incluir o álcool (7 kcal/g); bebidas com volume em ml e tamanhos de lata/latão/taça no prompt.
+
 ## 17/12/2026
 - Servidor de IA: rota nova `refeicao` para a página Dieta do app Treino (mesma origem github.io). Recebe até 3 fotos da mesma refeição e um texto opcional, devolve os alimentos com porção em gramas, medida caseira, kcal, proteína, carboidrato, gordura e fibra (Tabela TACO), mais uma observação frente ao objetivo. Mesmo modelo (Claude Haiku 5.5) e mesmas regras de custo das outras rotas.
 
