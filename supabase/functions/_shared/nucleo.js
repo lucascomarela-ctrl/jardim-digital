@@ -167,9 +167,10 @@ const ESQUEMAS = {
   refeicao: S({
     itens: { type: "array", items: S({
       nome: { type: "string", description: "alimento em português do Brasil, com o preparo (ex.: \"arroz branco cozido\", \"peito de frango grelhado\")" },
-      porcaoG: { type: "number", description: "peso estimado da porção em gramas (ou ml para bebidas)" },
+      porcaoG: { type: "number", description: "peso estimado da porção em gramas; para bebidas, o volume em ml" },
       medida: { type: "string", description: "medida caseira equivalente (ex.: \"4 colheres de sopa\", \"1 filé médio\")" },
       kcal: num, proteinaG: num, carboidratoG: num, gorduraG: num, fibraG: num,
+      alcoolG: { type: "number", description: "gramas de álcool etílico (bebida alcoólica: ml × teor × 0,789); 0 para o resto" },
       confianca: { type: "string", enum: ["alta", "media", "baixa"], description: "quanto dá para ter certeza do alimento e da porção pela foto" },
     }) },
     descricao: { type: "string", description: "nome curto da refeição (ex.: \"Arroz, feijão, frango e salada\")" },
@@ -189,7 +190,8 @@ const PROMPTS = {
     (b.objetivo ? `Objetivo atual: ${String(b.objetivo).slice(0, 80)}.\n` : "") +
     (b.meta ? `Meta do dia: ${JSON.stringify(b.meta).slice(0, 300)}.\n` : "") +
     (b.consumido ? `Já consumido hoje antes desta refeição: ${JSON.stringify(b.consumido).slice(0, 300)}.\n` : "") +
-    `Números coerentes: kcal ≈ 4 × proteína + 4 × carboidrato + 9 × gordura. Sem foto, use só o texto. Português do Brasil correto, frases curtas, sem travessões.`,
+    `Bebida alcoólica: leia marca e teor no rótulo (ex.: 4,3%) e informe alcoolG; latão = 473 ml, lata = 350 ml, long neck = 330 ml, taça de vinho = 150 ml. ` +
+    `Números coerentes: kcal ≈ 4 × proteína + 4 × carboidrato + 9 × gordura + 7 × álcool. Sem foto, use só o texto. Português do Brasil correto, frases curtas, sem travessões.`,
   vistoria: (b) =>
     `Estas fotos foram tiradas do meio de um cômodo (${b.tipo || "cômodo"}), uma por parede, girando para a direita (sentido horário visto de cima). ` +
     `Para cada foto descreva a parede que ela mostra: comprimento de canto a canto, janelas, portas, portas de vidro e vãos, com a posição ao longo da parede como aparece na foto, ` +
