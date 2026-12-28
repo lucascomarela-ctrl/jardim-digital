@@ -178,6 +178,8 @@ dialog.largo{width:min(640px,98vw);max-width:98vw}
 .dg-salva img{width:100%;height:100%;object-fit:cover;display:block}
 .dg-salva span{position:absolute;left:0;right:0;bottom:0;font-size:10.5px;color:#fff;background:rgba(0,0,0,.55);padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dg-salva i{position:absolute;top:4px;right:4px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font:700 13px/22px system-ui;font-style:normal;text-align:center}
+.dg-coment{display:block;margin-top:16px}
+.dg-coment textarea{display:block;margin:8px 0 6px;resize:vertical;min-height:84px;line-height:1.4}
 .dg-salva.on i{background:var(--acc);color:#0B2313}
 #dg-novas{margin-top:12px}
 /* Campo que a IA está preenchendo pela foto (cadastro de planta): faixa animada com aviso por cima */
@@ -240,6 +242,9 @@ label.sugerido{color:var(--acc-tx)}
 .tag.quando-hoje{color:var(--ruim);border-color:rgba(255,107,107,.5)}
 .tag.quando-esta-semana{color:var(--adubo);border-color:rgba(242,193,78,.4)}
 .diag-medido{font-size:13px;color:var(--dim);margin:4px 0 0}
+.diag-coment{margin:12px 0 0;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-size:14px;color:var(--tx2);overflow-wrap:anywhere}
+.diag-coment p{margin:0;white-space:pre-line}
+.diag-coment p+p{margin-top:8px}
 .diag-ok{margin:12px 0 0;color:var(--acc-tx);font-weight:600}
 .diag-bons{list-style:none;padding:0;margin:4px 0;color:var(--tx2)}
 .diag-bons li::before{content:"✓ ";color:var(--acc)}

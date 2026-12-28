@@ -42,6 +42,7 @@ tudo gamificado (XP, níveis, sequência de regas, conquistas).
 | Aviso diário às 8h no celular com as regas, os adubos e as tarefas do diagnóstico (no iPhone, com o app na tela de início) | ✅ |
 | Reanalisar com IA usando todas as fotos da planta, com histórico dos diagnósticos | ✅ |
 | Diagnóstico usa as fotos já enviadas (marcadas na tela, até 12), fotos novas opcionais | ✅ |
+| Comentário opcional na tela Examinar: a IA usa o relato no diagnóstico e responde a ele | ✅ |
 | Diagnóstico organizado: veredito, problemas ligando sinal, causa e ação com prazo, dados medidos, o que está bem e riscos | ✅ |
 | Chat da planta altera os dados pedidos (espécie, ambiente, vaso, luz, cuidados), com Desfazer e confirmação para trocar a espécie | ✅ |
 | Cadastro com todas as fotos de uma vez, identificação pela planta e pelas folhas e primeiro diagnóstico ao salvar | ✅ (várias fotos na identificação dependem da publicação da função) |
