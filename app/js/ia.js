@@ -57,7 +57,8 @@ JD.ia = {
   identificar: (imgs) => { const l = [].concat(imgs).slice(0, 5); return JD.ia.chamar("identificar", { imagem: l[0], imagens: l }); },
   // fotos = [{ imagem, tipo }] (até 6). "imagem" vai junto para servidores antigos.
   // fotos = [{ imagem, tipo }] (até 12). "anterior" = último diagnóstico, para a IA comparar a evolução.
-  diagnosticar: (fotos, planta, ambiente, anterior) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior }),
+  // "comentario" = o que a pessoa contou ou perguntou na tela Examinar (opcional); volta em respostaComentario.
+  diagnosticar: (fotos, planta, ambiente, anterior, comentario) => JD.ia.chamar("diagnostico", { imagens: fotos, imagem: fotos[0]?.imagem, planta, ambiente, anterior, ...(comentario ? { comentario } : {}) }),
   // Chat por planta. mensagens = [{ papel: "eu" | "ia", texto, imagens: [dataURL] }]; só as fotos da última mensagem vão como imagem.
   // fotosPlanta = até 3 fotos da galeria (reduzidas), para a IA conhecer a planta. Devolve { texto }.
   conversar: (planta, mensagens, fotosPlanta, resumoConversa) => JD.ia.chamar("chat", { planta, mensagens, fotosPlanta, resumoConversa }),
@@ -102,6 +103,7 @@ JD.ia = {
       case "diagnostico":
         return { demo: true, saude: 78, resumo: "Planta em bom estado; o único ponto de atenção são pontas levemente secas.", urgencia: "baixa",
           evolucao: corpo.anterior ? "igual" : "primeiro",
+          respostaComentario: corpo.comentario ? "Levei em conta o que você contou. Pelas fotos a planta segue firme; continue observando as folhas nos próximos dias." : "",
           problemas: [{ titulo: "Pontas secas", gravidade: "baixa", sinal: "Pontas de duas folhas levemente secas", base: "foto 1", causa: "Ar seco ou rega irregular",
             certeza: "media", acao: "Regar sempre que os 2 cm de cima do substrato secarem e borrifar as folhas nos dias secos", quando: "esta semana" }],
           riscos: [{ titulo: "Encharcamento", porque: "Se a água acumular no prato, a raiz pode apodrecer", prevencao: "Esvaziar o prato 15 minutos depois de regar" }],

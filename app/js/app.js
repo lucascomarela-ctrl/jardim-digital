@@ -1512,6 +1512,9 @@ JD.app = {
     const guardadas = this.fotosDe(p).slice(-MAX).reverse(); // mais recentes primeiro
     const rot = Object.fromEntries(this.TIPOS_FOTO_PLANTA.map(([t, r]) => [t, r]));
     const fora = new Set(); // fotos salvas que a pessoa desmarcou
+    // Comentário não enviado: volta se a pessoa saiu por "Voltar"/"Só guardar" ou se a última análise falhou
+    const rascunhos = (this._comentarios = this._comentarios || new Map());
+    const rascunho = rascunhos.get(id) ?? p.diagPendente?.comentario ?? "";
     this.modal(`
       <h2>🩺 Examinar</h2>
       ${guardadas.length ? `<p class="sub">A IA usa as fotos que você já enviou. Toque numa foto para tirar ou pôr de volta. Fotos novas são opcionais e se somam a estas (até ${MAX} no total).</p>
@@ -1519,7 +1522,10 @@ JD.app = {
         <div class="dg-salvas">${guardadas.map((f) => `<button type="button" class="dg-salva on" data-id="${f.id}" aria-pressed="true">
           <img ${JD.mini.attrs(f.img)} alt=""><span>${rot[f.tipo] || "📷"}</span><i aria-hidden="true">✓</i></button>`).join("")}</div>`
         : `<p class="sub">Quanto mais ângulos, melhor: planta inteira, folhas de perto e o local com a luz.</p>`}
-      <div class="acoes"><button class="btn sec" onclick="JD.app.modalPlanta('${id}')">Voltar</button>
+      <label class="dg-coment"><b>💬 Seu comentário (opcional)</b>
+        <textarea id="dg-coment" rows="3" maxlength="${this.MAX_COMENTARIO}" placeholder="Ex.: as folhas de baixo amarelaram faz uma semana, troquei de lugar no sábado">${u.esc(rascunho)}</textarea>
+        <small class="sub">Conte o que a foto não mostra: desde quando, rega, adubo, mudança de lugar, bichinhos, ou faça uma pergunta. A IA leva em conta e responde.</small></label>
+      <div class="acoes"><button class="btn sec" id="dg-voltar">Voltar</button>
         <button class="btn sec" id="dg-guardar" hidden>💾 Só guardar as fotos</button>
         <button class="btn" id="dg-ok" disabled>🔎 Analisar</button></div>
       <div id="dg-res"></div>
@@ -1528,6 +1534,9 @@ JD.app = {
       </details>
     `);
     const botao = this.$("#dg-ok");
+    const comentario = () => this.$("#dg-coment").value.trim();
+    const guardarRascunho = () => rascunhos.set(id, comentario());
+    this.$("#dg-voltar").onclick = () => { guardarRascunho(); this.modalPlanta(id); };
     let coleta = {};
     // Novas primeiro; depois as salvas marcadas, das mais recentes para as mais antigas, até o limite
     const escolha = () => {
@@ -1558,6 +1567,7 @@ JD.app = {
     this.$("#dg-guardar").onclick = async () => {
       const novas = this.novasFotos(coleta);
       if (!novas.length) return;
+      guardarRascunho();
       this.juntarFotos(p, novas, "inteira");
       await JD.db.salvar("plantas", this.limpa(p));
       for (const f of novas) await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo: "foto", data: u.hoje(), detalhe: f.tipo, geo: f.geo });
@@ -1568,6 +1578,8 @@ JD.app = {
     botao.onclick = async () => {
       const { novas, salvas } = escolha();
       if (!novas.length && !salvas.length) return;
+      if (this._diagAtual === id) return u.toast("Já estou analisando esta planta. Espere terminar para mandar outra análise.");
+      const texto = comentario();
       botao.disabled = true;
       try {
         if (novas.length) {
@@ -1576,7 +1588,8 @@ JD.app = {
           for (const f of novas) await JD.db.salvar("eventos", { id: u.id(), plantaId: id, tipo: "foto", data: u.hoje(), detalhe: f.tipo, geo: f.geo });
           await this.recarregar();
         }
-        await this.reanalisar(id, false, [...novas, ...salvas].map((f) => f.id));
+        await this.reanalisar(id, false, [...novas, ...salvas].map((f) => f.id), texto);
+        rascunhos.delete(id);
         this.modalPlanta(id);
       } catch (e) { this.$("#dg-res").innerHTML = `<p class="sub">Falha: ${u.esc(e.message)}</p>`; botao.disabled = false; }
     };
@@ -1584,6 +1597,7 @@ JD.app = {
 
   // ---------- Diagnóstico: compartilhado entre "Diagnóstico com fotos" e "Reanalisar com IA" ----------
   MAX_FOTOS_REANALISE: 12,
+  MAX_COMENTARIO: 1000, // mesmo limite no servidor (nucleo.js)
 
   // Fotos da galeria que entraram depois do último diagnóstico (pelo id; diagnósticos antigos, pela data)
   fotosSemDiagnostico(p) {
@@ -1594,7 +1608,8 @@ JD.app = {
   },
 
   // Chama a IA, guarda o resultado na planta e manda o diagnóstico anterior para o histórico (p.diagnosticos, até 10)
-  async rodarDiagnostico(p, fotosIA, novas, geo) {
+  // comentario = o que a pessoa escreveu na tela Examinar (fica em diagnostico.comentario)
+  async rodarDiagnostico(p, fotosIA, novas, geo, comentario = "") {
     const amb = this.dados.ambientes.find((a) => a.id === p.ambienteId), esp = this.especieDa(p);
     const ctxAmb = amb ? { nome: amb.nome, luz: amb.luz, interno: amb.interno, orientacao: amb.orientacao } : {};
     const expo = JD.sol.exposicao(geo);
@@ -1602,11 +1617,11 @@ JD.app = {
     if (posicao) ctxAmb.posicaoDaPlanta = posicao;
     if (expo) ctxAmb.solDiretoEstimado = { obs: "horas de sol direto por posição solar, sem obstáculos; rumos em graus a partir do norte verdadeiro", ...expo };
     const ant = p.diagnostico;
-    const anterior = ant ? { data: ant.data, saude: ant.saude, resumo: ant.resumo, sinais: ant.sinais, acoes: ant.acoes } : null;
+    const anterior = ant ? { data: ant.data, saude: ant.saude, resumo: ant.resumo, ...(ant.comentario ? { comentarioDaPessoa: ant.comentario.slice(0, 400) } : {}), sinais: ant.sinais, acoes: ant.acoes } : null;
     // Espécie corrigida depois do último diagnóstico: avisa a IA para não herdar a análise da espécie errada
     if (anterior && p.especieAnterior && ant.data <= p.especieAnterior.em)
       anterior.obs = `Este diagnóstico foi feito quando a espécie estava cadastrada errada (${p.especieAnterior.cient}). A espécie certa é ${esp.cient}: reavalie tudo para ela.`;
-    const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null, anterior);
+    const d = await JD.ia.diagnosticar(fotosIA, { apelido: p.apelido, especie: esp.cient, vaso: p.vaso }, Object.keys(ctxAmb).length ? ctxAmb : null, anterior, comentario);
     // Enquanto a IA pensava a pessoa pode ter mexido na planta (ou apagado): grava sobre a versão atual
     const atual = this.dados.plantas.find((x) => x.id === p.id);
     if (!atual) return null;
@@ -1614,13 +1629,14 @@ JD.app = {
     const noturnas = fotosIA.filter((f) => f.luzNatural && f.luzNatural !== "dia").length;
     const usadas = d._fotos || fotosIA.length;
     delete d._uso; delete d._fotos;
+    if (comentario) d.comentario = comentario; else delete d.respostaComentario;
     // Formato novo (problemas ligando sinal, causa e ação): preenche os campos antigos para histórico, chat e comparação
     if (Array.isArray(d.problemas)) {
       d.sinais = d.problemas.map((x) => x.sinal); d.causasProvaveis = d.problemas.map((x) => x.causa); d.acoes = d.problemas.map((x) => x.acao);
     }
     // O que foi medido (não é palpite da IA): distância até a luz, luz relativa, sol direto
     if (posicao) d.medidas = { fonte: posicao.fonte, distanciaM: posicao.distanciaM, luzRelativaPct: posicao.luzRelativaPct, nivel: posicao.nivelEstimadoNaPlanta, solHoje: posicao.solDiretoNaPlantaHoras?.hoje ?? null };
-    if (ant) p.diagnosticos = [...(p.diagnosticos || []), { data: ant.data, saude: ant.saude, urgencia: ant.urgencia, resumo: ant.resumo, acoes: ant.acoes, fotos: ant.fotos, ...(ant.problemas ? { problemas: ant.problemas.map((x) => x.titulo) } : {}) }].slice(-10);
+    if (ant) p.diagnosticos = [...(p.diagnosticos || []), { data: ant.data, saude: ant.saude, urgencia: ant.urgencia, resumo: ant.resumo, acoes: ant.acoes, fotos: ant.fotos, ...(ant.comentario ? { comentario: ant.comentario } : {}), ...(ant.problemas ? { problemas: ant.problemas.map((x) => x.titulo) } : {}) }].slice(-10);
     this.juntarFotos(p, novas, "inteira");
     // Ids das fotos da galeria que já passaram pela IA (para avisar quando houver fotos novas)
     const ids = new Set(fotosIA.map((f) => f.id).filter(Boolean));
@@ -1644,7 +1660,7 @@ JD.app = {
     if (!d) return estado;
     const ants = (p.diagnosticos || []).slice().reverse();
     const historico = ants.length ? `<details><summary>Diagnósticos anteriores (${ants.length})</summary>
-        ${ants.map((a) => `<div class="hist-diag"><b>${u.dataBR(a.data)} · saúde ${a.saude}/100</b><span class="sub">${u.esc(a.resumo || "")}</span></div>`).join("")}
+        ${ants.map((a) => `<div class="hist-diag"><b>${u.dataBR(a.data)} · saúde ${a.saude}/100</b><span class="sub">${u.esc(a.resumo || "")}</span>${a.comentario ? `<span class="sub">💬 Você: ${u.esc(a.comentario)}</span>` : ""}</div>`).join("")}
       </details>` : "";
     const noite = d.fotosNoite ? `<p class="sub">🌙 ${d.fotosNoite} foto(s) tirada(s) à noite ou no fim do dia, com luz artificial: a luz do local foi avaliada pela distância até a janela, pela orientação e pelas horas de sol, não pela foto.</p>` : "";
     const lista = (xs) => (xs || []).map((x) => `<li>${u.esc(x)}</li>`).join("");
@@ -1657,11 +1673,12 @@ JD.app = {
       </div>`;
     const cab = `<h3>🩺 Diagnóstico · ${u.dataBR(d.data)} ${d.demo ? '<span class="tag">demo</span>' : ""}</h3>
       <p class="sub">${d.fotos || 1} foto(s) analisadas</p>`;
+    const coment = d.comentario ? `<div class="diag-coment"><p><b>💬 Você comentou:</b> ${u.esc(d.comentario)}</p>${d.respostaComentario ? `<p><b>🌿 Resposta:</b> ${u.esc(d.respostaComentario)}</p>` : ""}</div>` : "";
     const conversar = `<button class="btn mini sec diag-chat" onclick="JD.app.modalChat('${p.id}', { data: '${d.data}' })">💬 Conversar sobre este diagnóstico</button>`;
 
     // Diagnóstico antigo (antes de 12/12/2026): listas soltas, mostradas como antes
     if (!Array.isArray(d.problemas)) {
-      return `${estado}<div class="card">${cab}${topo}${noite}${conversar}
+      return `${estado}<div class="card">${cab}${topo}${coment}${noite}${conversar}
         ${(d.acoes || []).length ? `<b>O que fazer</b><ul class="lista">${lista(d.acoes)}</ul>` : ""}
         <details><summary>Ver sinais, causas e local</summary>
           <b>Sinais</b><ul class="lista">${lista(d.sinais)}</ul>
@@ -1676,7 +1693,7 @@ JD.app = {
     const grav = { alta: "grave", media: "moderado", baixa: "leve" };
     const m = d.medidas;
     const medidas = m ? `<p class="diag-medido">📏 <b>Medido:</b> ${u.esc(m.fonte || "fonte de luz")} a ${u.metros(m.distanciaM)}, chega ~${m.luzRelativaPct}% da luz de junto dela (${u.esc(m.nivel || "")})${m.solHoje != null ? `, ${m.solHoje} h de sol direto hoje` : ""}.</p>` : "";
-    return `${estado}<div class="card">${cab}${topo}${noite}${conversar}
+    return `${estado}<div class="card">${cab}${topo}${coment}${noite}${conversar}
       ${probs.length ? `<h4 class="diag-sec">O que precisa de atenção (${probs.length})</h4>
         ${probs.map((x, i) => `<div class="diag-prob grav-${u.esc(x.gravidade)}">
           <div class="diag-prob-tit"><b>${i + 1}. ${u.esc(x.titulo)}</b><span class="tag">${grav[x.gravidade] || ""}</span></div>
@@ -1696,14 +1713,16 @@ JD.app = {
   },
 
   // ---------- Diagnóstico em segundo plano ----------
-  // O pedido fica gravado na planta (p.diagPendente = { desde, primeiro?, fotosIds? }) e uma fila roda um por vez.
+  // O pedido fica gravado na planta (p.diagPendente = { desde, primeiro?, fotosIds?, comentario? }) e uma fila roda um por vez.
   // Se o app fechar ou a conexão cair, o pedido continua gravado e a fila retoma ao abrir o app ou ao voltar a rede.
-  async reanalisar(id, primeiro = false, fotosIds = null) {
+  // Sem comentário informado (foto rápida, troca de espécie), mantém o de um pedido que ainda não foi analisado.
+  async reanalisar(id, primeiro = false, fotosIds = null, comentario = null) {
     const p = this.dados.plantas.find((x) => x.id === id);
     if (!p) return;
     if (!this.fotosDe(p).length) return JD.util.toast("Adicione fotos primeiro");
     if (this._diagAtual === id) return JD.util.toast("Já estou analisando esta planta.");
-    p.diagPendente = { desde: new Date().toISOString(), ...(primeiro ? { primeiro: true } : {}), ...(fotosIds?.length ? { fotosIds } : {}) };
+    const texto = comentario ?? p.diagPendente?.comentario;
+    p.diagPendente = { desde: new Date().toISOString(), ...(texto ? { comentario: texto } : {}), ...(primeiro ? { primeiro: true } : {}), ...(fotosIds?.length ? { fotosIds } : {}) };
     await JD.db.salvar("plantas", this.limpa(p));
     this._diagFalhou?.delete(id);
     JD.util.toast(`🩺 Analisando ${p.apelido} em segundo plano. Pode continuar usando o app.`);
@@ -1733,7 +1752,7 @@ JD.app = {
           const fotosIA = [];
           for (const f of fotos) fotosIA.push({ id: f.id, imagem: await JD.ia.reduzirDataUrl(f.img, 800), tipo: f.tipo, ...this.condicaoFoto(f) });
           const geo = [...fotos].reverse().find((f) => f.geo?.rumo != null)?.geo || null;
-          const d = await this.rodarDiagnostico(p, fotosIA, [], geo);
+          const d = await this.rodarDiagnostico(p, fotosIA, [], geo, pend.comentario);
           if (!d) continue; // planta apagada no meio
           JD.util.toast(`🩺 Diagnóstico de ${p.apelido} pronto: saúde ${d.saude}/100`);
         } catch (e) {

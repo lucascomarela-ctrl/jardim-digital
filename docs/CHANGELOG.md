@@ -1,5 +1,8 @@
 # Changelog
 
+## 28/12/2026
+- Comentário na tela Examinar: campo opcional "💬 Seu comentário" (até 1.000 letras) entre as fotos salvas e os botões, para contar o que a foto não mostra ou fazer uma pergunta. O texto vai para a IA junto com as fotos, pesa na causa e nas ações, e o diagnóstico mostra o comentário com uma resposta direta (`diagnostico.comentario` e `respostaComentario`). O comentário fica no pedido em segundo plano (`diagPendente.comentario`), então não se perde se a internet cair, e aparece nos diagnósticos anteriores. "Voltar" e "Só guardar as fotos" mantêm o texto enquanto o app estiver aberto. Service worker `jd-v0.1.41`.
+
 ## 20/12/2026
 - Rota `refeicao` (Dieta do Treino): devolve `alcoolG` por item e a conta de kcal passa a incluir o álcool (7 kcal/g); bebidas com volume em ml e tamanhos de lata/latão/taça no prompt.
 

@@ -33,6 +33,7 @@
 - [x] Conversar com a IA a partir do diagnóstico e chat redesenhado, sempre continuando a conversa anterior (12/12/2026).
 - [x] Ficha da planta abre na hora (ficha técnica carrega depois e é buscada em segundo plano) e miniaturas nas listas e galerias (12/12/2026).
 - [x] Linha do tempo de fotos por planta, com curva de saúde e lembrete de foto nova a cada 30 dias (12/12/2026). Falta guardar mais de 12 fotos e a IA comparar antes e depois.
+- [x] Comentário da pessoa na tela Examinar, usado pela IA no diagnóstico e respondido nele (28/12/2026).
 - [ ] Alertas de clima: onda de calor, geada, chuva forte → ações extras.
 
 ## v0.3 — jardim 3D mais real

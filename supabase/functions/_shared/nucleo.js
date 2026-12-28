@@ -2,7 +2,7 @@
 // Guarda as chaves e expõe 5 rotas JSON para o app:
 //   POST /identificar  { imagem, imagens? }             → candidatos de espécie (Pl@ntNet grátis; com dúvida, a IA confere as fotos)
 //   POST /ficha        { nomeCientifico, imagem? }      → ficha técnica (Claude Haiku 5.5)
-//   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior? } → saúde + local adequado (até 12 fotos)
+//   POST /diagnostico  { imagens | imagem, planta, ambiente, anterior?, comentario? } → saúde + local adequado (até 12 fotos)
 //   POST /adubo        { imagem }                       → leitura do rótulo do adubo
 //   POST /ambiente     { imagens | imagem, tipo, anterior } → luz, orientação, dimensões, janelas e móveis (modelo 3D)
 //   POST /plantaCasa   { imagem, existentes } → cômodos da planta baixa (retângulos em metros), portas, janelas e norte
@@ -79,14 +79,15 @@ const ESQUEMAS = {
     resumo: { type: "string", description: "veredito em 1 ou 2 frases: estado geral e o problema principal (ou que está tudo bem)" },
     urgencia: { type: "string", enum: ["nenhuma", "baixa", "media", "alta"] },
     evolucao: { type: "string", enum: ["primeiro", "melhorou", "igual", "piorou"], description: "comparado ao diagnóstico anterior; 'primeiro' se não houver" },
+    respostaComentario: { type: "string", description: "resposta direta, em 1 a 3 frases, ao comentário da pessoa; vazio se ela não comentou" },
     problemas: {
       type: "array",
-      description: "só problemas ATUAIS, com sinal visto nas fotos ou dado medido; do mais grave para o menos grave; vazio se não houver",
+      description: "só problemas ATUAIS, com sinal visto nas fotos, dado medido ou relatado pela pessoa; do mais grave para o menos grave; vazio se não houver",
       items: S({
         titulo: { type: "string", description: "nome curto do problema, ex. 'Luz insuficiente'" },
         gravidade: { type: "string", enum: ["alta", "media", "baixa"] },
         sinal: { type: "string", description: "o que foi observado de fato" },
-        base: { type: "string", description: "onde se viu: 'foto 2', 'fotos 1 e 3' ou o dado medido usado" },
+        base: { type: "string", description: "onde se viu: 'foto 2', 'fotos 1 e 3', o dado medido usado ou 'seu relato'" },
         causa: { type: "string", description: "causa provável desse sinal" },
         certeza: { type: "string", enum: ["alta", "media", "baixa"] },
         acao: { type: "string", description: "uma ação concreta que resolve a causa" },
@@ -179,6 +180,9 @@ const ESQUEMAS = {
   }),
 };
 
+// Comentário livre da tela Examinar (limite igual ao MAX_COMENTARIO do app)
+const comentarioDe = (b) => String(b.comentario || "").trim().slice(0, 1000);
+
 const PROMPTS = {
   refeicao: (b) =>
     `Você é nutricionista esportivo no Brasil. Identifique cada alimento desta refeição` + (b.tipo ? ` (${String(b.tipo).slice(0, 30)})` : "") + ` e estime a porção em gramas. ` +
@@ -232,10 +236,15 @@ const PROMPTS = {
     `(ambiente.posicaoDaPlanta: distância até a janela ou fonte, nível estimado; orientação; solDiretoEstimado) e, se todas as fotos do local forem noturnas, ` +
     `diga em localComentario que a luz foi estimada por esses dados e não pela foto.\n` +
     `Planta: ${JSON.stringify(b.planta || {})}\nAmbiente onde está: ${JSON.stringify(b.ambiente || {})}\n` +
-    (b.anterior ? `Diagnóstico anterior desta mesma planta (compare e diga no resumo se melhorou, piorou ou ficou igual): ${JSON.stringify(b.anterior).slice(0, 1500)}\n` : "") +
+    (b.anterior ? `Diagnóstico anterior desta mesma planta (compare e diga no resumo se melhorou, piorou ou ficou igual): ${JSON.stringify(b.anterior).slice(0, 2000)}\n` : "") +
+    (comentarioDe(b) ? `Comentário da pessoa que cuida da planta: ${JSON.stringify(comentarioDe(b))}\n` +
+      `Use o comentário como informação de quem acompanha a planta (desde quando, rega, adubo, mudanças, o que não aparece na foto) para achar a causa e ajustar as ações. ` +
+      `Se ele contradiz o que se vê nas fotos ou os dados medidos, diga isso com clareza em vez de só concordar. ` +
+      `Em "respostaComentario", responda direto ao que a pessoa contou ou perguntou, dizendo o que muda no diagnóstico.\n`
+      : `A pessoa não deixou comentário: "respostaComentario" fica vazio.\n`) +
     `Diga se o local é adequado para a espécie (luz, vento, sol direto).\n` +
     `Regras de organização e lógica:\n` +
-    `- Cada item de "problemas" precisa de um sinal real, visto numa foto (diga qual, pela numeração "Foto N") ou de um dado medido (distância, luz relativa, horas de sol). ` +
+    `- Cada item de "problemas" precisa de um sinal real, visto numa foto (diga qual, pela numeração "Foto N") de um dado medido (distância, luz relativa, horas de sol) ou do relato da pessoa (em "base", escreva "seu relato"). ` +
     `Sem sinal, não é problema: vai para "riscos", com o porquê e como prevenir. Nunca liste como causa algo que não explica um sinal observado.\n` +
     `- Um problema por causa. Junte sinais da mesma causa no mesmo item. Ordene do mais grave para o menos grave.\n` +
     `- Cada problema tem uma ação concreta e específica (quanto, onde, como), ligada à causa, e quando fazer: "hoje" se a planta corre risco, "esta semana" se precisa de ajuste, "acompanhar" se é só observar.\n` +
